@@ -157,9 +157,12 @@ class TacGia(BaseModel):
 
     sachs = relationship("Sach", secondary=tac_gia_sach, back_populates="tac_gias", lazy=True)
 
+
+
+
 if __name__ == "__main__":
     with app.app_context():
-        # Bỏ comment dòng dưới nếu bạn muốn xóa bảng cũ để tạo lại cột image mới
+        #Bỏ comment dòng dưới nếu bạn muốn xóa bảng cũ để tạo lại cột image mới
         db.drop_all()
         db.create_all()
 
@@ -175,33 +178,90 @@ if __name__ == "__main__":
         db.session.add(admin)
         db.session.commit()
 
+        manager = QuanLy(
+            name="Quản lý viên",
+            email="manage@nhasach.vn",
+            user_name="manager",
+            password=str(hashlib.md5("123456".encode("utf-8")).hexdigest()),
+            user_role=UserRoleEnum.QUAN_LY,
+        )
+        db.session.add(manager)
+        db.session.commit()
+
         tl1 = TheLoai(category_name="Văn học")
         tl2 = TheLoai(category_name="Kinh tế")
         tl3 = TheLoai(category_name="Công nghệ thông tin")
-        db.session.add_all([tl1, tl2, tl3])
+        tl4 = TheLoai(category_name="Lịch sử")
+        db.session.add_all([tl1, tl2, tl3, tl4])
 
         tg1 = TacGia(author_name="Nguyễn Nhật Ánh")
-        tg2 = TacGia(author_name="Dale Carnegie")
-        db.session.add_all([tg1, tg2])
+        tg2 = TacGia(author_name="Nguyễn Thị Bích Thuỷ")
+        tg3 = TacGia(author_name="Homer")
+        tg4 = TacGia(author_name="Nguyễn Văn Trung")
+        tg5 = TacGia(author_name="J K Rowling")
+        tg6 = TacGia(author_name="Đoàn Giỏi")
+        db.session.add_all([tg1, tg2, tg3, tg4, tg5, tg6])
         db.session.commit()
 
         books = [
             {
-                "book_name": "Mắt biếc",
+                "book_name": "The Odyssey",
                 "price": 110000,
                 "quantity": 50,
-                "image": "https://res.cloudinary.com/s44mihfp/image/upload/f_auto/q_auto/img_book3.jpg",
+                "image": "https://res.cloudinary.com/s44mihfp/image/upload/f_auto/q_auto/img_book1.jpg",
+                "the_loais": [tl4, tl2],
+                "tac_gias": [tg1],
+            },
+            {
+                "book_name": "Đất Rừng Phương Nam",
+                "price": 86000,
+                "quantity": 100,
+                "image": "https://res.cloudinary.com/s44mihfp/image/upload/f_auto/q_auto/img_book2.webp",
+                "the_loais": [tl1],
+                "tac_gias": [tg4],
+            },
+            {
+                "book_name": "Mắt biếc",
+                "price": 66000,
+                "quantity": 100,
+                "image": "https://res.cloudinary.com/s44mihfp/image/upload/f_auto/q_auto/img_6.webp",
                 "the_loais": [tl1],
                 "tac_gias": [tg1],
             },
             {
-                "book_name": "Đắc nhân tâm",
-                "price": 86000,
+                "book_name": "Thằng quỷ nhỏ",
+                "price": 56000,
                 "quantity": 100,
-                "image": "https://res.cloudinary.com/s44mihfp/image/upload/f_auto/q_auto/img_book1.jpg",
+                "image": "https://res.cloudinary.com/s44mihfp/image/upload/f_auto/q_auto/img_5.jpg",
+                "the_loais": [tl1],
+                "tac_gias": [tg1],
+            },
+            {
+                "book_name": "Harry Potter",
+                "price": 256000,
+                "quantity": 100,
+                "image": "https://res.cloudinary.com/s44mihfp/image/upload/f_auto/q_auto/img_book3.jpg",
+                "the_loais": [tl4],
+                "tac_gias": [tg5],
+            },
+            {
+                "book_name": "Clean Code",
+                "price": 356000,
+                "quantity": 100,
+                "image": "https://res.cloudinary.com/s44mihfp/image/upload/f_auto/q_auto/img_7.webp",
+                "the_loais": [tl3],
+                "tac_gias": [tg4],
+            }
+            ,
+            {
+                "book_name": "Kinh Tế Vĩ Mô",
+                "price": 226000,
+                "quantity": 100,
+                "image": "https://res.cloudinary.com/s44mihfp/image/upload/f_auto/q_auto/img_8.webp",
                 "the_loais": [tl2],
                 "tac_gias": [tg2],
-            },
+            }
+
         ]
 
         for b in books:
@@ -216,4 +276,5 @@ if __name__ == "__main__":
         )
         db.session.add(qd)
         db.session.commit()
+
 

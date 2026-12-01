@@ -22,8 +22,16 @@ def load_books(kw=None, cate_id=None, page=1):
     return query.slice(start, start + page_size).all()
 
 
-def count_books():
-    return Sach.query.count()
+def count_books(kw=None, cate_id=None):
+    query = Sach.query
+    if kw:
+        query = query.filter(Sach.book_name.contains(kw))
+
+    if cate_id:
+        query = query.filter(Sach.the_loais.any(TheLoai.id == int(cate_id)))
+
+    return query.count()
+
 
 
 def get_user_by_id(user_id):
