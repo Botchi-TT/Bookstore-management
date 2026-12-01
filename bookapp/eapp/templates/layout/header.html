@@ -1,7 +1,7 @@
 <header>
     <!-- Tầng 1: Dải banner sự kiện trên cùng -->
     <div class="top-promo-bar">
-        Ưu đãi mùa lễ hội — Giảm đến 20% cho đơn sách mới
+        Chào mừng đến với BookStore
     </div>
 
     <!-- Tầng 2: Thanh chính màu xanh dương -->
@@ -13,8 +13,17 @@
             </a>
 
             <!-- Ô tìm kiếm ở giữa -->
-            <form method="get" action="/" class="flex-grow-1 mx-lg-4" style="max-width: 520px;">
+            <form method="get" action="/" class="flex-grow-1 mx-lg-4" style="max-width: 600px;">
                 <div class="input-group search-box">
+                    <select name="category_id" class="form-select border-0 border-end" style="max-width: 170px;"onchange="this.form.submit()">
+                        <option value="">Tất cả thể loại</option>
+                        {% for c in categories %}
+                        <option value="{{ c.id }}"
+                                {% if request.args.get('category_id') == c.id|string %}selected{% endif %}>
+                        {{ c.category_name }}
+                        </option>
+                        {% endfor %}
+                    </select>
                     <input type="text" class="form-control" name="kw"
                            placeholder="Tìm kiếm sách..." value="{{ request.args.get('kw', '') }}">
                     <button class="btn px-3" type="submit">
@@ -62,22 +71,4 @@
             </div>
         </div>
     </div>
-
-    <!-- Tầng 3: Thanh danh mục thể loại nền trắng -->
-    <nav class="category-bar shadow-sm">
-        <div class="container">
-            <ul class="nav justify-content-between flex-nowrap overflow-auto">
-                <li class="nav-item">
-                    <a class="nav-link" href="/"><i class="bi bi-house-door me-1"></i>Tất cả sách</a>
-                </li>
-                {% for c in categories %}
-                <li class="nav-item">
-                    <a class="nav-link" href="/?category_id={{ c.id }}">
-                        <i class="bi bi-book me-1 text-primary"></i>{{ c.category_name }}
-                    </a>
-                </li>
-                {% endfor %}
-            </ul>
-        </div>
-    </nav>
 </header>
