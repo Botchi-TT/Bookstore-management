@@ -1,0 +1,83 @@
+<header>
+    <!-- Tầng 1: Dải banner sự kiện trên cùng -->
+    <div class="top-promo-bar">
+        Ưu đãi mùa lễ hội — Giảm đến 20% cho đơn sách mới
+    </div>
+
+    <!-- Tầng 2: Thanh chính màu xanh dương -->
+    <div class="main-header">
+        <div class="container d-flex flex-wrap align-items-center justify-content-between gap-3">
+            <!-- Logo -->
+            <a class="brand-logo" href="/">
+                NHÀ <span>SÁCH</span> BOOKSTORE
+            </a>
+
+            <!-- Ô tìm kiếm ở giữa -->
+            <form method="get" action="/" class="flex-grow-1 mx-lg-4" style="max-width: 520px;">
+                <div class="input-group search-box">
+                    <input type="text" class="form-control" name="kw"
+                           placeholder="Tìm kiếm sách..." value="{{ request.args.get('kw', '') }}">
+                    <button class="btn px-3" type="submit">
+                        <i class="bi bi-search"></i>
+                    </button>
+                </div>
+            </form>
+
+            <!-- Hotline, Tài khoản, Giỏ hàng -->
+            <div class="d-flex align-items-center gap-4 text-white">
+                <div class="d-none d-md-flex align-items-center gap-2">
+                    <i class="bi bi-telephone-fill fs-4"></i>
+                    <div class="lh-1">
+                        <div class="fw-bold">1900 6656</div>
+                        <small style="font-size: 0.75rem;">Hỗ trợ khách hàng</small>
+                    </div>
+                </div>
+
+                {% if current_user.is_authenticated %}
+                <div class="d-flex align-items-center gap-3">
+    <span class="d-flex align-items-center gap-1 fw-semibold" style="font-size: 0.9rem;">
+        <i class="bi bi-person-circle fs-4"></i>
+        {{ current_user.user_name }}
+    </span>
+                    <a href="/logout" class="btn btn-sm btn-outline-light">Đăng xuất</a>
+                </div>
+                {% else %}
+                <div class="d-flex align-items-center gap-2">
+                    <i class="bi bi-person-circle fs-4"></i>
+                    <div class="lh-1">
+                        <a href="/login" class="d-block text-white text-decoration-none fw-semibold"
+                           style="font-size: 0.88rem;">Đăng nhập</a>
+                        <a href="/register" class="text-white-50 text-decoration-none" style="font-size: 0.75rem;">Đăng
+                            ký</a>
+                    </div>
+                </div>
+{% endif %}
+
+                <a href="/cart" class="position-relative text-white text-decoration-none">
+                    <i class="bi bi-cart3 fs-4"></i>
+                    <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger">
+                        0
+                    </span>
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tầng 3: Thanh danh mục thể loại nền trắng -->
+    <nav class="category-bar shadow-sm">
+        <div class="container">
+            <ul class="nav justify-content-between flex-nowrap overflow-auto">
+                <li class="nav-item">
+                    <a class="nav-link" href="/"><i class="bi bi-house-door me-1"></i>Tất cả sách</a>
+                </li>
+                {% for c in categories %}
+                <li class="nav-item">
+                    <a class="nav-link" href="/?category_id={{ c.id }}">
+                        <i class="bi bi-book me-1 text-primary"></i>{{ c.category_name }}
+                    </a>
+                </li>
+                {% endfor %}
+            </ul>
+        </div>
+    </nav>
+</header>

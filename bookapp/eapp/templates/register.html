@@ -1,0 +1,94 @@
+{% extends 'layout/base.html' %}
+
+{% block content %}
+<div class="auth-box">
+    <div class="auth-tabs">
+        <a href="/login" class="auth-tab">Đăng nhập</a>
+        <a href="/register" class="auth-tab active">Đăng ký</a>
+    </div>
+
+    {% if msg %}
+    <div class="alert alert-danger py-2 small">{{ msg }}</div>
+    {% endif %}
+
+    <form method="post" action="/register">
+        <div class="mb-3">
+            <label class="form-label" for="name">Họ và tên</label>
+            <input type="text" class="form-control" id="name" name="name"
+                   placeholder="Nhập họ và tên" required>
+        </div>
+
+        <div class="mb-3">
+            <label class="form-label" for="user_name">Tên đăng nhập</label>
+            <input type="text" class="form-control" id="user_name" name="user_name"
+                   placeholder="Nhập tên đăng nhập" required>
+        </div>
+
+        <div class="mb-3">
+            <label class="form-label" for="phone">Số điện thoại</label>
+            <input type="text" class="form-control" id="phone" name="phone"
+                   placeholder="Nhập số điện thoại" required>
+        </div>
+
+        <div class="mb-3">
+            <label class="form-label" for="email">Email</label>
+            <input type="email" class="form-control" id="email" name="email"
+                   placeholder="Nhập địa chỉ email" required>
+        </div>
+
+        <div class="mb-3">
+            <label class="form-label" for="reg_password">Mật khẩu</label>
+            <div class="password-wrapper">
+                <input type="password" class="form-control pe-5" id="reg_password" name="password"
+                       placeholder="Nhập mật khẩu" required>
+                <button type="button" class="password-toggle" onclick="togglePass('reg_password', this)">Hiện</button>
+            </div>
+        </div>
+
+        <div class="mb-4">
+            <label class="form-label" for="confirm">Xác nhận mật khẩu</label>
+            <div class="password-wrapper">
+                <input type="password" class="form-control pe-5" id="confirm" name="confirm"
+                       placeholder="Nhập lại mật khẩu" required>
+                <button type="button" class="password-toggle" onclick="togglePass('confirm', this)">Hiện</button>
+            </div>
+        </div>
+
+        <div class="text-center mb-3">
+            <button type="submit" class="btn btn-auth">Đăng ký</button>
+        </div>
+
+        <p class="text-center text-muted mb-0" style="font-size: 0.8rem;">
+            Bằng việc đăng ký, bạn đã đồng ý với Bookstore về
+            <a href="#" class="text-decoration-none">Điều khoản dịch vụ</a> &amp;
+            <a href="#" class="text-decoration-none">Chính sách bảo mật</a>
+        </p>
+    </form>
+</div>
+
+<script>
+    function togglePass(id, btn) {
+        const input = document.getElementById(id);
+        if (input.type === "password") {
+            input.type = "text";
+            btn.textContent = "Ẩn";
+        } else {
+            input.type = "password";
+            btn.textContent = "Hiện";
+        }
+    }
+</script>
+
+<script>
+    function togglePass(id, btn) {
+        const input = document.getElementById(id);
+        if (input.type === "password") {
+            input.type = "text";
+            btn.textContent = "Ẩn";
+        } else {
+            input.type = "password";
+            btn.textContent = "Hiện";
+        }
+    }
+</script>
+{% endblock %}

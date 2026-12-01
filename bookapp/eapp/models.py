@@ -31,7 +31,7 @@ class KhachHang(NguoiDung):
     __tablename__ = "khach_hang"
     id = Column(Integer, ForeignKey(NguoiDung.id), primary_key=True)
     phone = Column(String(50), nullable=False)
-    address = Column(String(50), nullable=False)
+    address = Column(String(250), nullable=True)
     don_dats = relationship("DonDatHang", backref='khach_hang', lazy=True)
 
 class NhanVien(NguoiDung):
@@ -78,6 +78,7 @@ class Sach(BaseModel):
     book_name = Column(String(200), nullable=False)
     price = Column(Float, default=0)
     quantity = Column(Integer, default=0)
+    image = Column(String(255), nullable=True)
 
     the_loais = relationship("TheLoai", secondary=sach_the_loai, back_populates="sachs", lazy=True)
     tac_gias = relationship("TacGia", secondary=tac_gia_sach, back_populates="sachs", lazy=True)
@@ -158,6 +159,8 @@ class TacGia(BaseModel):
 
 if __name__ == "__main__":
     with app.app_context():
+        # Bỏ comment dòng dưới nếu bạn muốn xóa bảng cũ để tạo lại cột image mới
+        db.drop_all()
         db.create_all()
 
         import hashlib
@@ -182,9 +185,28 @@ if __name__ == "__main__":
         db.session.add_all([tg1, tg2])
         db.session.commit()
 
-        s1 = Sach(book_name="Mắt biếc", price=110000, quantity=50, the_loais=[tl1], tac_gias=[tg1])
-        s2 = Sach(book_name="Đắc nhân tâm", price=86000, quantity=100, the_loais=[tl2], tac_gias=[tg2])
-        db.session.add_all([s1, s2])
+        books = [
+            {
+                "book_name": "Mắt biếc",
+                "price": 110000,
+                "quantity": 50,
+                "image": "https://res.cloudinary.com/s44mihfp/image/upload/f_auto/q_auto/img_book3.jpg",
+                "the_loais": [tl1],
+                "tac_gias": [tg1],
+            },
+            {
+                "book_name": "Đắc nhân tâm",
+                "price": 86000,
+                "quantity": 100,
+                "image": "https://res.cloudinary.com/s44mihfp/image/upload/f_auto/q_auto/img_book1.jpg",
+                "the_loais": [tl2],
+                "tac_gias": [tg2],
+            },
+        ]
+
+        for b in books:
+            s = Sach(**b)
+            db.session.add(s)
 
         qd = QuyDinh(
             quan_tri_id=admin.id,

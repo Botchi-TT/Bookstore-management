@@ -1,0 +1,124 @@
+{% extends 'layout/base.html' %}
+
+{% block content %}
+
+<!-- Khối 1: Slider 2 banner cạnh nhau -->
+<div class="section-box mb-3">
+    <div id="heroCarousel" class="carousel slide" data-bs-ride="carousel">
+        <div class="carousel-inner">
+            <div class="carousel-item active">
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <img src="https://placehold.co/650x320/fde2e4/9d0208?text=Banner+Khuyen+Mai+1"
+                             class="hero-banner-img" alt="Banner 1">
+                    </div>
+                    <div class="col-md-6">
+                        <img src="https://placehold.co/650x320/fff3b0/9e2a2b?text=Sach+Moi+Phat+Hanh+2"
+                             class="hero-banner-img" alt="Banner 2">
+                    </div>
+                </div>
+            </div>
+            <div class="carousel-item">
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <img src="https://placehold.co/650x320/d8f3dc/1b4332?text=Combo+Doc+Sach+3"
+                             class="hero-banner-img" alt="Banner 3">
+                    </div>
+                    <div class="col-md-6">
+                        <img src="https://placehold.co/650x320/caf0f8/03045e?text=Top+Ban+Chay+4"
+                             class="hero-banner-img" alt="Banner 4">
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="d-flex justify-content-center gap-2 mt-3">
+            <button type="button" data-bs-target="#heroCarousel" data-bs-slide-to="0"
+                    class="btn btn-sm btn-primary py-0 px-2 active"></button>
+            <button type="button" data-bs-target="#heroCarousel" data-bs-slide-to="1"
+                    class="btn btn-sm btn-outline-secondary py-0 px-2"></button>
+        </div>
+    </div>
+</div>
+
+<!--&lt;!&ndash; Khối 2: Thanh 6 icon lối tắt nổi bật &ndash;&gt;-->
+<!--<div class="section-box mb-3">-->
+<!--    <div class="row text-center g-3">-->
+<!--        <div class="col-4 col-md-2">-->
+<!--            <a href="/" class="quick-icon-item d-block">-->
+<!--                <div class="quick-icon-circle"><i class="bi bi-percent"></i></div>-->
+<!--                <div class="small fw-semibold">GIẢM GIÁ</div>-->
+<!--            </a>-->
+<!--        </div>-->
+<!--        <div class="col-4 col-md-2">-->
+<!--            <a href="/" class="quick-icon-item d-block">-->
+<!--                <div class="quick-icon-circle"><i class="bi bi-stars"></i></div>-->
+<!--                <div class="small fw-semibold">SÁCH MỚI</div>-->
+<!--            </a>-->
+<!--        </div>-->
+<!--        <div class="col-4 col-md-2">-->
+<!--            <a href="/" class="quick-icon-item d-block">-->
+<!--                <div class="quick-icon-circle"><i class="bi bi-gift"></i></div>-->
+<!--                <div class="small fw-semibold">QUÀ TẶNG</div>-->
+<!--            </a>-->
+<!--        </div>-->
+<!--        <div class="col-4 col-md-2">-->
+<!--            <a href="/" class="quick-icon-item d-block">-->
+<!--                <div class="quick-icon-circle"><i class="bi bi-fire"></i></div>-->
+<!--                <div class="small fw-semibold">BÁN CHẠY</div>-->
+<!--            </a>-->
+<!--        </div>-->
+<!--        <div class="col-4 col-md-2">-->
+<!--            <a href="/" class="quick-icon-item d-block">-->
+<!--                <div class="quick-icon-circle"><i class="bi bi-journal-bookmark"></i></div>-->
+<!--                <div class="small fw-semibold">VĂN HỌC</div>-->
+<!--            </a>-->
+<!--        </div>-->
+<!--        <div class="col-4 col-md-2">-->
+<!--            <a href="/" class="quick-icon-item d-block">-->
+<!--                <div class="quick-icon-circle"><i class="bi bi-collection"></i></div>-->
+<!--                <div class="small fw-semibold">BỘ SƯU TẬP</div>-->
+<!--            </a>-->
+<!--        </div>-->
+<!--    </div>-->
+<!--</div>-->
+
+<!-- Khối 3: Danh sách sách từ cơ sở dữ liệu -->
+<div class="section-box">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h5 class="fw-bold mb-0 text-primary">SÁCH NỔI BẬT</h5>
+        {% if pages > 1 %}
+        <ul class="pagination pagination-sm mb-0">
+            {% for i in range(1, pages + 1) %}
+            <li class="page-item">
+                <a class="page-link" href="/?page={{ i }}">{{ i }}</a>
+            </li>
+            {% endfor %}
+        </ul>
+        {% endif %}
+    </div>
+
+    {% if books %}
+    <div class="row g-3">
+        {% for b in books %}
+        <div class="col-6 col-md-3">
+            <div class="card book-card h-100">
+                <img src="{{ b.image if b.image is defined and b.image else 'https://placehold.co/300x400?text=Book' }}"
+                     alt="{{ b.book_name }}">
+                <div class="card-body d-flex flex-column">
+                    <h6 class="card-title fw-semibold mb-1">{{ b.book_name }}</h6>
+                    <p class="text-danger fw-bold mb-3">{{ "{:,.0f}".format(b.price) }} đ</p>
+                    <div class="mt-auto d-flex gap-2">
+                        <a href="#" class="btn btn-outline-primary btn-sm flex-fill">Chi tiết</a>
+                        <button class="btn btn-danger btn-sm flex-fill">Đặt hàng</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="alert alert-warning mb-0">Không tìm thấy sách phù hợp!</div>
+    {% endif %}
+</div>
+
+{% endblock %}
