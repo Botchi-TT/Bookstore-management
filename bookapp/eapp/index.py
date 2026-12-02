@@ -1,9 +1,8 @@
 import math
 from flask import render_template, request, redirect, session
-from eapp import app, login, dao
+from eapp import app, login, dao, utils
 from flask_login import login_user, logout_user, login_required
 from eapp.models import UserRoleEnum
-from eapp.utils import role_required
 
 @app.route("/")
 def index():
@@ -76,13 +75,84 @@ def register_view():
 
     return render_template('register.html', msg=msg)
 
+@app.route('/cart')
+def cart_view():
+    return render_template('cart.html')
+
+@app.route('/api/cart', methods=['POST'])
+def add_to_cart():
+    cart = session.get('cart') or {}
+    book_id = str(request.json.get('id'))
+
+    if book_id in cart:
+        cart[book_id]['quantity'] += 1
+    else:
+        cart[book_id] = {
+            'id': book_id,
+            'name': request.json.get('name'),
+            'price': float(request.json.get('price')),
+            'quantity': 1
+        }
+
+    session['cart'] = cart
+    return utils.count_cart(cart)
+
+
+@app.route('/api/cart/<book_id>', methods=['PATCH'])
+def update_cart(book_id):
+    cart = session.get('cart')
+    if cart and book_id in cart:
+        qty = int(request.json.get('quantity', 1))
+        cart[book_id]['quantity'] = max(1, qty)
+
+    session['cart'] = cart
+    return utils.count_cart(cart)
+
+
+@app.route('/api/cart/<book_id>', methods=['DELETE'])
+def delete_cart(book_id):
+    cart = session.get('cart')
+    if cart and book_id in cart:
+        del cart[book_id]
+
+    session['cart'] = cart
+    return utils.count_cart(cart)
+
+
+@app.route('/api/pay', methods=['POST'])
+@login_required
+def pay():
+    cart = session.get('cart')
+    data = request.json or {}
+    address = (data.get('address') or '').strip()
+    pay_method = data.get('pay_method', 'Thanh toán khi nhận hàng')
+
+    if not address:
+        return {'status': 400, 'err_msg': 'Vui lòng nhập địa chỉ giao hàng!'}
+
+    try:
+        dao.add_order(cart=cart, address=address, pay_method=pay_method)
+    except Exception as ex:
+        return {'status': 500, 'err_msg': str(ex)}
+    else:
+        del session['cart']
+        return {'status': 200}
+
+
+@app.context_processor
+def common_responses():
+    return {
+        'categories': dao.load_categories(),
+        'carts': utils.count_cart(session.get('cart'))
+    }
+
 @app.route('/staff/ban-hang')
-@role_required(UserRoleEnum.NHAN_VIEN)
+@utils.role_required(UserRoleEnum.NHAN_VIEN)
 def staff_sell_view():
     ...
 
 @app.route('/manager/nhap-sach')
-@role_required(UserRoleEnum.QUAN_LY)
+@utils.role_required(UserRoleEnum.QUAN_LY)
 def manager_import_view():
     ...
 

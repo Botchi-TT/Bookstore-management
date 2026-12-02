@@ -1,5 +1,6 @@
 import hashlib
-from eapp.models import TheLoai, Sach, NguoiDung, UserRoleEnum, KhachHang
+from flask_login import current_user
+from eapp.models import TheLoai, Sach, NguoiDung, UserRoleEnum, KhachHang, DonDatHang, ChiTietDonHang, ThanhToan, KhachHang
 from eapp import app, db
 
 
@@ -62,3 +63,37 @@ def add_customer(name, user_name, email, phone, password, address=None):
     db.session.add(kh)
     db.session.commit()
     return True, None
+
+def add_order(cart, address, pay_method="Thanh toán khi nhận hàng"):
+    if not cart:
+        return
+
+    kh = KhachHang.query.get(current_user.id)
+    if not kh:
+        raise ValueError("Chỉ tài khoản Khách hàng mới có thể đặt đơn hàng!")
+
+    if address and address.strip():
+        kh.address = address.strip()
+
+    total_amount = sum(c['quantity'] * c['price'] for c in cart.values())
+    order = DonDatHang(khach_hang_id=kh.id, total_amount=total_amount)
+    db.session.add(order)
+
+    for c in cart.values():
+        detail = ChiTietDonHang(
+            quantity=c['quantity'],
+            unit_price=c['price'],
+            total_money=c['quantity'] * c['price'],
+            sach_id=int(c['id']),
+            don_dat_hang=order
+        )
+        db.session.add(detail)
+
+    payment = ThanhToan(
+        pay_method=pay_method,
+        total_amount=total_amount,
+        status="Chờ xác nhận",
+        don_dat_hang=order
+    )
+    db.session.add(payment)
+    db.session.commit()

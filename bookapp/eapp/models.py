@@ -87,6 +87,9 @@ class Sach(BaseModel):
     chi_tiet_hoa_dons = relationship("ChiTietHoaDon", backref="sach", lazy=True)
     chi_tiet_phieu_nhaps = relationship("ChiTietPhieuNhapSach", backref="sach", lazy=True)
 
+    def __str__(self):
+        return self.book_name
+
 class ChiTietDonHang(BaseModel):
     __tablename__ = "chi_tiet_don_hang"
 
@@ -122,7 +125,7 @@ class PhieuNhapSach(BaseModel):
     create_date = Column(Date, default=datetime.now)
 
     quan_ly_id = Column(Integer, ForeignKey(QuanLy.id), nullable=False)
-    chi_tiet_phieu_nhaps = relationship('ChiTietPhieuNhapSach', backref='phieu_nhap_sach', uselist=False, lazy=True)
+    chi_tiet_phieu_nhaps = relationship('ChiTietPhieuNhapSach', backref='phieu_nhap_sach', uselist=True, lazy=True)
 
 class ChiTietPhieuNhapSach(BaseModel):
     __tablename__ = "chi_tiet_phieu_nhap_sach"
@@ -150,6 +153,9 @@ class TheLoai(BaseModel):
 
     sachs = relationship("Sach", secondary=sach_the_loai, back_populates="the_loais", lazy=True)
 
+    def __str__(self):
+        return self.category_name
+
 class TacGia(BaseModel):
     __tablename__ = "tac_gia"
 
@@ -157,7 +163,8 @@ class TacGia(BaseModel):
 
     sachs = relationship("Sach", secondary=tac_gia_sach, back_populates="tac_gias", lazy=True)
 
-
+    def __str__(self):
+        return self.author_name
 
 
 if __name__ == "__main__":

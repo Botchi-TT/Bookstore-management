@@ -1,6 +1,7 @@
 from flask import redirect, request
 from flask_admin import Admin, AdminIndexView, BaseView, expose
 from flask_admin.contrib.sqla import ModelView
+from wtforms.fields.numeric import FloatField
 from flask_login import current_user, logout_user
 from eapp import app, db
 from eapp.models import (
@@ -103,8 +104,21 @@ class SachView(ManagerModelView):
     column_list = ['id', 'book_name', 'price', 'quantity']
     column_searchable_list = ['book_name']
     column_filters = ['book_name', 'price', 'quantity']
-    column_editable_list = ['price']
     can_export = True
+
+    form_columns = ['book_name', 'price', 'quantity', 'image', 'the_loais', 'tac_gias']
+    form_overrides = {
+        'price': FloatField
+    }
+
+    column_labels = {
+        'book_name': 'Tên sách',
+        'price': 'Giá bán',
+        'quantity': 'Số lượng tồn',
+        'image': 'Link ảnh (Cloudinary)',
+        'the_loais': 'Thể loại',
+        'tac_gias': 'Tác giả'
+    }
 
 
 # --- 3. NHÓM HỆ THỐNG & BÁO CÁO (QUẢN TRỊ) ---

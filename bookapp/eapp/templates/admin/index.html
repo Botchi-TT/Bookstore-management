@@ -1,0 +1,27 @@
+{% extends 'admin/master.html' %}
+
+{% block body %}
+
+{% if current_user.is_authenticated and current_user.user_role.name != 'KHACH_HANG' %}
+<div class="alert alert-success">
+    <h4>Chào {{ current_user.name }} ({{ current_user.user_role.name }})!</h4>
+    <p class="mb-0">Chọn các mục trên thanh menu để bắt đầu làm việc.</p>
+</div>
+{% else %}
+<div class="card p-4" style="max-width: 420px;">
+    <h4 class="mb-3">Đăng nhập hệ thống quản trị</h4>
+    <form method="post" action="/login?next=/admin">
+        <div class="form-group mb-3">
+            <label for="username">Tên đăng nhập:</label>
+            <input type="text" class="form-control" id="username" name="username" placeholder="Nhập tên đăng nhập" required />
+        </div>
+        <div class="form-group mb-3">
+            <label for="pwd">Mật khẩu:</label>
+            <input type="password" class="form-control" id="pwd" name="password" placeholder="Nhập mật khẩu" required />
+        </div>
+        <button type="submit" class="btn btn-primary">Đăng nhập</button>
+    </form>
+</div>
+{% endif %}
+
+{% endblock %}
