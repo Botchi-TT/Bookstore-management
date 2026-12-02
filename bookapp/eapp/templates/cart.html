@@ -22,14 +22,18 @@
                     <td>{{ c.id }}</td>
                     <td class="fw-semibold">{{ c.name }}</td>
                     <td>
-                        <input type="number" min="1" value="{{ c.quantity }}"
-                               class="form-control form-control-sm"
-                               onblur="updateCart({{ c.id }}, this)" />
+                        <input type="number" min="1"
+                                 class="form-control"
+                                value="{{ c.quantity }}"
+                                data-id="{{ c.id }}"
+                                onblur="updateCart(this.dataset.id, this)" />/>
                     </td>
                     <td class="text-danger fw-semibold">{{ "{:,.0f}".format(c.price) }} đ</td>
                     <td class="text-end">
-                        <button type="button" class="btn btn-outline-danger btn-sm"
-                                onclick="deleteCart({{ c.id }})">Xóa</button>
+                        <button type="button"
+                                 class="btn btn-outline-danger btn-sm"
+                                 data-id="{{ c.id }}"
+                                 onclick="deleteCart(this.dataset.id)"> Xóa</button>>
                     </td>
                 </tr>
                 {% endfor %}

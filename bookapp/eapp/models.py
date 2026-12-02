@@ -3,6 +3,11 @@ from enum import Enum as UserEnum
 from flask_login import UserMixin
 from sqlalchemy import Boolean, Column, Date, Enum, Float, ForeignKey, Integer, String
 from sqlalchemy.orm import relationship
+
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
 from eapp import app, db
 
 class UserRoleEnum(UserEnum):
