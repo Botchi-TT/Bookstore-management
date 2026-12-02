@@ -82,7 +82,7 @@ def add_order(cart, address, pay_method="Thanh toán khi nhận hàng"):
         kh.address = address.strip()
 
     total_amount = sum(c['quantity'] * c['price'] for c in cart.values())
-    order = DonDatHang(khach_hang_id=kh.id, total_amount=total_amount)
+    order = DonDatHang(khach_hang_id=kh.id, total_amount=total_amount, shipping_address=address.strip())
     db.session.add(order)
 
     for c in cart.values():
