@@ -1,5 +1,10 @@
 import math
 from flask import render_template, request, redirect, session
+
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
 from eapp import app, login, dao, utils
 from flask_login import login_user, logout_user, login_required
 from eapp.models import UserRoleEnum

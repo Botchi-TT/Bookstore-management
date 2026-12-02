@@ -50,6 +50,8 @@ def add_customer(name, user_name, email, phone, password, address=None):
     if NguoiDung.query.filter(NguoiDung.user_name == user_name.strip()).first():
         return False, "Tên đăng nhập đã tồn tại!"
 
+    
+
     hashed_pw = hashlib.md5(password.strip().encode('utf-8')).hexdigest()
     kh = KhachHang(
         name=name.strip(),
@@ -60,6 +62,10 @@ def add_customer(name, user_name, email, phone, password, address=None):
         password=hashed_pw,
         user_role=UserRoleEnum.KHACH_HANG
     )
+
+    if user_name.strip().lower() == name.strip().lower():
+        return False, "Tên đăng nhập không được trùng với họ và tên!"
+
     db.session.add(kh)
     db.session.commit()
     return True, None
