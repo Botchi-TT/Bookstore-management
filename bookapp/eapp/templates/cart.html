@@ -50,7 +50,7 @@
 
     {% if current_user.is_authenticated %}
     <div class="row g-3 mt-2">
-        <div class="col-md-7">
+        <div class="col-md-7" id="address-group">
             <label for="shipping_address" class="form-label fw-semibold">Địa chỉ giao hàng *</label>
             <input type="text" id="shipping_address" class="form-control"
                    value="{{ current_user.address or '' }}"
@@ -58,13 +58,19 @@
         </div>
         <div class="col-md-5">
             <label for="pay_method" class="form-label fw-semibold">Phương thức thanh toán</label>
-            <select id="pay_method" class="form-select">
+            <select id="pay_method" class="form-select" onchange="changePaymentMethod()">
                 <option value="Thanh toán khi nhận hàng">Thanh toán khi nhận hàng (COD)</option>
                 <option value="Chuyển khoản ngân hàng">Chuyển khoản ngân hàng</option>
+                <option value="Nhận sách và thanh toán tại quầy">Thanh Toán và nhận sách tại quầy</option>
             </select>
         </div>
+        <div id="pickup-msg" class="alert alert-info mt-3"
+            style="display: none;">
+            Vui lòng mang mã đơn hàng đến nhà sách để nhận sách
+                và thanh toán trong vòng 48 giờ.
+        </div>
         <div class="col-12 text-end">
-            <button type="button" class="btn btn-primary px-4 fw-semibold"
+            <button type="button" id="pay-btn" class="btn btn-primary px-4 fw-semibold"
                     style="background-color: #10469e; border-color: #10469e;" onclick="pay()">
                 Thanh toán
             </button>

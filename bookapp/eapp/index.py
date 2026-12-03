@@ -6,8 +6,13 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from eapp import app, login, dao, utils
-from flask_login import login_user, logout_user, login_required
+from flask_login import login_user, logout_user, login_required, current_user
 from eapp.models import UserRoleEnum
+from flask import abort
+from eapp.models import UserRoleEnum
+from datetime import datetime
+from flask import flash, redirect, url_for, session, abort, request
+from secrets import token_hex, compare_digest
 
 @app.route("/")
 def index():
@@ -158,17 +163,35 @@ def pay():
     address = (data.get('address') or '').strip()
     pay_method = data.get('pay_method', 'Thanh toán khi nhận hàng')
 
-    if not address:
+    if pay_method not in (
+        "Thanh toán khi nhận hàng",
+        "Chuyển khoản ngân hàng",
+        "Nhận sách và thanh toán tại quầy"
+    ):
+        return {'status': 400, 'err_msg': 'Phương thức thanh toán không hợp lệ!'}
+
+    if pay_method != "Nhận sách và thanh toán tại quầy" and not address:
         return {'status': 400, 'err_msg': 'Vui lòng nhập địa chỉ giao hàng!'}
 
+    if pay_method == "Nhận sách và thanh toán tại quầy":
+        address = None
+
     try:
-        dao.add_order(cart=cart, address=address, pay_method=pay_method)
+        order_id, total_amount = dao.add_order(cart=cart, address=address, pay_method=pay_method)
     except Exception as ex:
+        import traceback
+        traceback.print_exc()
+        dao.db.session.rollback()
         return {'status': 500, 'err_msg': str(ex)}
     else:
-        del session['cart']
-        return {'status': 200}
-
+        session.pop('cart', None)
+        return {
+                'status': 200,
+                'order_id': order_id,
+                'order_code': f"NSBST{order_id:06d}",
+                'total_amount': float(total_amount),
+                'pay_method': pay_method
+        }
 
 @app.context_processor
 def common_responses():
@@ -192,6 +215,92 @@ def manager_import_view():
 def logout_view():
     logout_user()
     return redirect('/')
+
+@app.before_request
+def check_expired_orders():
+    if request.endpoint == 'static':
+        return
+
+    dao.expire_pickup_orders()
+
+@app.cli.command("expire-orders")
+def expire_orders_command():
+    count = dao.expire_pickup_orders()
+    print(f"Đã hủy {count} đơn hàng quá hạn.")
+
+@app.route('/my-orders')
+@login_required
+def my_orders():
+    if current_user.user_role != UserRoleEnum.KHACH_HANG:
+        abort(403)
+
+    orders = dao.get_customer_orders(current_user.id)
+
+    return render_template(
+        'my_orders.html',
+        orders=orders,
+        now=datetime.now()
+    )
+
+
+@app.route('/my-orders/<int:order_id>')
+@login_required
+def order_detail(order_id):
+    if current_user.user_role != UserRoleEnum.KHACH_HANG:
+        abort(403)
+
+    order, details = dao.get_customer_order_detail(
+        order_id=order_id,
+        customer_id=current_user.id
+    )
+
+    if not order:
+        abort(404)
+
+    return render_template(
+        'order_detail.html',
+        order=order,
+        details=details,
+        can_cancel=dao.can_customer_cancel(order),
+        cancel_token=session.setdefault(
+            f"cancel_csrf_{current_user.id}",
+            token_hex(32)
+        )
+    )
+
+@app.route('/my-orders/<int:order_id>/cancel', methods=['POST'])
+@login_required
+def cancel_order(order_id):
+
+    if current_user.user_role != UserRoleEnum.KHACH_HANG:
+        abort(403)
+
+    expected_token = session.get(
+        f"cancel_csrf_{current_user.id}"
+    )
+
+    submitted_token = request.form.get("csrf_token", "")
+
+    if not expected_token or not compare_digest(
+        expected_token.encode(),
+        submitted_token.encode()
+    ):
+        abort(403)
+
+    try:
+        dao.cancel_customer_order(
+            order_id=order_id,
+            customer_id=current_user.id
+        )
+
+        flash("Hủy đơn hàng thành công!", "success")
+
+    except ValueError as ex:
+        flash(str(ex), "danger")
+
+    return redirect(
+        url_for('order_detail', order_id=order_id)
+    )
 
 if __name__ == '__main__':
     with app.app_context():
