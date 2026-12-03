@@ -1,12 +1,13 @@
 from datetime import date
-from flask import redirect, request, flash, url_for
+from flask import redirect, request, flash, url_for, session, abort
+from secrets import token_hex, compare_digest
 from flask_admin import Admin, AdminIndexView, BaseView, expose
 from flask_admin.contrib.sqla import ModelView
 from wtforms.fields.numeric import FloatField
 from flask_login import current_user, logout_user
 from eapp import app, db, dao
 from eapp.models import (
-    UserRoleEnum, Sach, TheLoai, TacGia,
+    UserRoleEnum, Sach, TheLoai, TacGia,ChiTietDonHang, ChiTietHoaDon,
     HoaDon, DonDatHang, PhieuNhapSach, QuyDinh, NguoiDung
 )
 
@@ -78,13 +79,273 @@ class BanHangView(RoleBaseView):
 
     @expose('/')
     def index(self):
-        return self.render('admin/staff/ban_hang.html')
+        order_code = request.args.get('order_code', '').strip()
 
+        order = None
+        payment = None
+        details = []
+        err_msg = None
 
+        if order_code:
+            try:
+                order, payment, details = dao.find_pickup_order(order_code)
+            except ValueError as ex:
+                err_msg = str(ex)
+
+        return self.render(
+            'admin/staff/ban_hang.html',
+            order_code=order_code,
+            order=order,
+            payment=payment,
+            details=details,
+            err_msg=err_msg,
+            confirm_token=session.setdefault(
+            "pickup_confirm_csrf", token_hex(32)
+        )
+)
+    @expose('/confirm', methods=['POST'])
+    def confirm_order(self):
+        if not self.is_accessible():
+            abort(403)
+
+        expected_token = session.get("pickup_confirm_csrf")
+        submitted_token = request.form.get("csrf_token", "")
+
+        if not expected_token or not compare_digest(expected_token, submitted_token):
+            abort(403)
+
+        order_code = request.form.get('order_code', '').strip()
+
+        try:
+            dao.confirm_pickup_order(order_code)
+
+            flash("Xác nhận đơn hàng thành công!", "success")
+
+        except ValueError as ex:
+            flash(str(ex), "danger")
+
+        return redirect(
+            url_for('ban_hang.index', order_code=order_code)
+        )
+    
+    @expose('/pay', methods=['POST'])
+    def pay_order(self):
+        if not self.is_accessible():
+            abort(403)
+
+        expected_token = session.get("pickup_confirm_csrf")
+        submitted_token = request.form.get("csrf_token", "")
+
+        if not expected_token or not compare_digest(
+            expected_token, submitted_token
+        ):
+            abort(403)
+
+        order_code = request.form.get('order_code', '').strip()
+
+        try:
+            dao.pay_pickup_order(order_code)
+
+            flash("Xác nhận thu tiền thành công!", "success")
+
+        except ValueError as ex:
+            flash(str(ex), "danger")
+
+        return redirect(
+            url_for('ban_hang.index', order_code=order_code)
+        )
+    
+    @expose('/create-invoice', methods=['POST'])
+    def create_invoice(self):
+        if not self.is_accessible():
+            abort(403)
+
+        expected_token = session.get("pickup_confirm_csrf")
+        submitted_token = request.form.get("csrf_token", "")
+
+        if not expected_token or not compare_digest(
+            expected_token, submitted_token
+        ):
+            abort(403)
+
+        order_code = request.form.get('order_code', '').strip()
+
+        try:
+            invoice_id = dao.create_pickup_invoice(order_code)
+
+            flash(
+                f"Lập hóa đơn HD{invoice_id:06d} thành công!",
+                "success"
+            )
+
+        except ValueError as ex:
+            flash(str(ex), "danger")
+
+        return redirect(
+            url_for('ban_hang.index', order_code=order_code)
+        )
+    @expose('/invoice/<int:invoice_id>')
+    def print_invoice(self, invoice_id):
+        if not self.is_accessible():
+            abort(403)
+
+        invoice = HoaDon.query.get_or_404(invoice_id)
+
+        details = db.session.query(
+            ChiTietHoaDon, Sach.book_name
+        ).join(
+            Sach, ChiTietHoaDon.sach_id == Sach.id
+        ).filter(
+            ChiTietHoaDon.hoa_don_id == invoice.id
+        ).all()
+
+        total_quantity = sum(
+            detail.quantity for detail, book_name in details
+        )
+
+        if invoice.don_dat_hang_id:
+            order_code = f"NSBST{invoice.don_dat_hang_id:06d}"
+
+            back_url = url_for(
+                'ban_hang.index',
+                order_code=order_code
+            )
+        else:
+            back_url = url_for('ban_truc_tiep.index')
+
+        return self.render(
+            'admin/staff/in_hoa_don.html',
+            invoice=invoice,
+            details=details,
+            total_quantity=total_quantity,
+            back_url=back_url
+        )
+    
 class SalesModelView(RoleModelView):
     allowed_roles = [UserRoleEnum.NHAN_VIEN, UserRoleEnum.QUAN_LY, UserRoleEnum.QUAN_TRI]
     readonly_roles = [UserRoleEnum.QUAN_LY, UserRoleEnum.QUAN_TRI]
 
+class BanTrucTiepView(RoleBaseView):
+    allowed_roles = [UserRoleEnum.NHAN_VIEN]
+
+    @expose('/', methods=['GET', 'POST'])
+    def index(self):
+
+        # Giỏ hàng riêng theo ID nhân viên
+        cart_key = f"staff_cart_{current_user.id}"
+        token_key = f"staff_sale_csrf_{current_user.id}"
+
+        cart = dict(session.get(cart_key, {}))
+
+        csrf_token = session.setdefault(
+            token_key, token_hex(32)
+        )
+
+        if request.method == 'POST':
+
+            if not self.is_accessible():
+                abort(403)
+
+            submitted_token = request.form.get('csrf_token', '')
+
+            if not compare_digest(csrf_token, submitted_token):
+                abort(403)
+
+            action = request.form.get('action')
+            book_id = request.form.get('book_id', '')
+            kw = request.form.get('kw', '')
+
+            try:
+                # Thêm sách vào giỏ hàng
+                if action == 'add':
+                    quantity = request.form.get('quantity', type=int)
+
+                    if not quantity or quantity <= 0:
+                        raise ValueError("Số lượng không hợp lệ!")
+
+                    sach = Sach.query.get(int(book_id))
+
+                    if not sach:
+                        raise ValueError("Không tìm thấy sách!")
+
+                    new_quantity = cart.get(book_id, 0) + quantity
+
+                    if new_quantity > sach.quantity:
+                        raise ValueError("Không đủ sách trong kho!")
+
+                    cart[book_id] = new_quantity
+                    session[cart_key] = cart
+
+                    flash("Đã thêm sách vào giỏ hàng!", "success")
+
+                # Xóa sách khỏi giỏ hàng
+                elif action == 'remove':
+                    cart.pop(book_id, None)
+                    session[cart_key] = cart
+
+                # Xóa toàn bộ giỏ hàng
+                elif action == 'clear':
+                    session.pop(cart_key, None)
+
+                # Thanh toán và lập hóa đơn
+                elif action == 'checkout':
+                    invoice_id = dao.create_direct_invoice(cart)
+
+                    session.pop(cart_key, None)
+                    session[token_key] = token_hex(32)
+
+                    session[f"last_invoice_{current_user.id}"] = invoice_id
+
+                    return redirect(
+                        url_for(
+                            'ban_hang.print_invoice',
+                            invoice_id=invoice_id
+                        )
+                    )
+
+            except ValueError as ex:
+                flash(str(ex), "danger")
+
+            return redirect(
+                url_for('ban_truc_tiep.index', kw=kw)
+            )
+
+        # Tìm kiếm sách theo tên
+        kw = request.args.get('kw', '').strip()
+        books = []
+
+        if kw:
+            books = Sach.query.filter(
+                Sach.book_name.contains(kw, autoescape=True)
+            ).order_by(Sach.book_name).limit(30).all()
+
+        # Lấy thông tin giỏ hàng
+        cart_items = []
+        total_amount = 0
+
+        for book_id, quantity in cart.items():
+            sach = Sach.query.get(int(book_id))
+
+            cart_items.append({
+                'id': book_id,
+                'sach': sach,
+                'quantity': quantity
+            })
+
+            if sach:
+                total_amount += sach.price * quantity
+
+        return self.render(
+                'admin/staff/ban_truc_tiep.html',
+                books=books,
+                kw=kw,
+                cart_items=cart_items,
+                total_amount=total_amount,
+                csrf_token=csrf_token,
+                last_invoice_id=session.get(
+                f"last_invoice_{current_user.id}"
+        )
+            )
 
 # --- 2. NHÓM KHO & DANH MỤC (QUẢN LÝ) ---
 
@@ -179,6 +440,11 @@ class SachView(ManagerModelView):
         'tac_gias': 'Tác giả'
     }
 
+class OrderModelView(SalesModelView):
+    can_create = False
+    can_edit = False
+    can_delete = False
+
 
 # --- 3. NHÓM HỆ THỐNG & BÁO CÁO (QUẢN TRỊ) ---
 
@@ -231,8 +497,9 @@ class LogoutView(BaseView):
 # --- ĐĂNG KÝ MENU THEO CATEGORY ---
 
 # Nhóm Bán hàng
-admin.add_view(BanHangView(name="Bán sách tại quầy", endpoint="ban_hang", category="Bán hàng"))
-admin.add_view(SalesModelView(DonDatHang, db.session, name="Đơn đặt hàng", category="Bán hàng"))
+admin.add_view(BanHangView(name="Tra cứu đơn đặt hàng", endpoint="ban_hang", category="Bán hàng"))
+admin.add_view(BanTrucTiepView(name="Bán sách trực tiếp tại quầy", endpoint="ban_truc_tiep", category="Bán hàng"))
+admin.add_view(OrderModelView(DonDatHang, db.session, name="Đơn đặt hàng", category="Bán hàng"))
 admin.add_view(SalesModelView(HoaDon, db.session, name="Hóa đơn", category="Bán hàng"))
 
 # Nhóm Kho & Danh mục

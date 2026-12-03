@@ -1,7 +1,7 @@
 from datetime import datetime
 from enum import Enum as UserEnum
 from flask_login import UserMixin
-from sqlalchemy import Boolean, Column, Date, Enum, Float, ForeignKey, Integer, String
+from sqlalchemy import Boolean, Column, Date, DateTime, Enum, Float, ForeignKey, Integer, String
 from sqlalchemy.orm import relationship
 
 import sys
@@ -60,10 +60,14 @@ class QuanLy(NhanVien):
 class DonDatHang(BaseModel):
     __tablename__ = "don_dat_hang"
 
-    create_date = Column(Date, default=datetime.now)
+    create_date = Column(DateTime, default=datetime.now)
     total_amount = Column(Float, default=0)
-    shipping_address = Column(String(250), nullable=False)
+    shipping_address = Column(String(250), nullable=True)
     status = Column(String(50), nullable=False, default="Chờ xác nhận")
+
+    expires_at = Column(DateTime, nullable=True)
+    stock_reserved = Column(Boolean, default=False, nullable=False)
+
     khach_hang_id = Column(Integer, ForeignKey(KhachHang.id), nullable=False)
 
     thanh_toan = relationship("ThanhToan", backref='don_dat_hang', uselist=False, lazy=True)
@@ -149,7 +153,7 @@ class QuyDinh(BaseModel):
 
     quantity_entry_min = Column(Integer, default=150)
     inventory_quantity_min = Column(Integer, default=300)
-    cancel_time = Column(Integer, default=24)
+    cancel_time = Column(Integer, default=48)
 
     quan_tri_id = Column(Integer, ForeignKey(QuanTri.id), nullable=False)
 
@@ -207,7 +211,7 @@ if __name__ == "__main__":
             email="staff@nhasach.vn",
             user_name="staff",
             password=str(hashlib.md5("123456".encode("utf-8")).hexdigest()),
-            user_role=UserRoleEnum.QUAN_LY,
+            user_role=UserRoleEnum.NHAN_VIEN,
         )
         db.session.add(staff)
         db.session.commit()
@@ -296,7 +300,7 @@ if __name__ == "__main__":
             quan_tri_id=admin.id,
             quantity_entry_min=150,
             inventory_quantity_min=300,
-            cancel_time=24,
+            cancel_time=48,
         )
         db.session.add(qd)
         db.session.commit()

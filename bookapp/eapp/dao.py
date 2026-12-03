@@ -1,5 +1,5 @@
 import hashlib
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from flask_login import current_user
 from sqlalchemy import extract
 from eapp.models import (
@@ -80,38 +80,79 @@ def add_customer(name, user_name, email, phone, password, address=None):
 
 def add_order(cart, address, pay_method="Thanh toán khi nhận hàng"):
     if not cart:
-        return
-
+        raise ValueError("Giỏ hàng đang trống!")
     kh = KhachHang.query.get(current_user.id)
     if not kh:
         raise ValueError("Chỉ tài khoản Khách hàng mới có thể đặt đơn hàng!")
-
     if address and address.strip():
         kh.address = address.strip()
+    is_pickup = pay_method == "Nhận sách và thanh toán tại quầy"
 
-    total_amount = sum(c['quantity'] * c['price'] for c in cart.values())
-    order = DonDatHang(khach_hang_id=kh.id, total_amount=total_amount, shipping_address=address.strip())
-    db.session.add(order)
+    now = datetime.now()
+    expires_at = None
 
+    if is_pickup:
+        rule = get_latest_rule()
+        expires_at = now + timedelta(hours=rule.cancel_time)
+    total_amount = 0
+    items = []
+    quantities = {}
+    # Kiểm tra số lượng khách đặt
     for c in cart.values():
+        book_id = int(c['id'])
+        quantity = int(c['quantity'])
+        if quantity <= 0:
+            raise ValueError("Số lượng sách không hợp lệ!")
+        quantities[book_id] = quantities.get(book_id, 0) + quantity
+    # Kiểm tra tồn kho và lấy giá từ MySQL
+    for book_id, quantity in sorted(quantities.items()):
+        sach = Sach.query.filter_by(id=book_id).with_for_update().first()
+
+        if not sach:
+            raise ValueError("Không tìm thấy sách!")
+
+        if quantity > sach.quantity:
+            raise ValueError(
+                f"Sách {sach.book_name} chỉ còn {sach.quantity} cuốn!"
+            )
+
+        total_amount += quantity * sach.price
+        items.append((sach, quantity))
+
+    order = DonDatHang(
+        khach_hang_id=kh.id,
+        create_date=now,
+        total_amount=total_amount,
+        shipping_address=address.strip() if address else None,
+        status="Chờ xác nhận",
+        expires_at=expires_at,
+        stock_reserved=is_pickup
+    )
+    db.session.add(order)
+    for sach, quantity in items:
         detail = ChiTietDonHang(
-            quantity=c['quantity'],
-            unit_price=c['price'],
-            total_money=c['quantity'] * c['price'],
-            sach_id=int(c['id']),
+            quantity=quantity,
+            unit_price=sach.price,
+            total_money=quantity * sach.price,
+            sach_id=sach.id,
             don_dat_hang=order
         )
         db.session.add(detail)
+        # Giữ sách đối với đơn nhận tại quầy
+        if is_pickup:
+            sach.quantity -= quantity
 
     payment = ThanhToan(
         pay_method=pay_method,
         total_amount=total_amount,
-        status="Chờ xác nhận",
+        status="Chờ thanh toán",
         don_dat_hang=order
     )
+
     db.session.add(payment)
     db.session.commit()
 
+    return order.id, order.total_amount
 
 def validate_report_month(month_str, year_str):
     """Kiểm tra tháng/năm báo cáo hợp lệ và không vượt quá tháng hiện tại."""
@@ -273,7 +314,7 @@ def get_latest_rule():
     if rule:
         return rule
     # Giá trị mặc định nếu bảng quy_dinh chưa có dữ liệu
-    return QuyDinh(quantity_entry_min=150, inventory_quantity_min=300, cancel_time=24)
+    return QuyDinh(quantity_entry_min=150, inventory_quantity_min=300, cancel_time=48)
 
 
 def _get_or_create_categories(raw_names):
@@ -401,6 +442,440 @@ def create_import_receipt(quan_ly_id, items):
 
         db.session.commit()
         return phieu
+    except Exception:
+        db.session.rollback()
+        raise
+
+def find_pickup_order(order_code):
+    order_code = order_code.strip().upper()
+
+    if not order_code.startswith("NSBST"):
+        raise ValueError("Mã đơn hàng không hợp lệ!")
+
+    order_number = order_code[5:]
+
+    if not order_number.isascii() or not order_number.isdigit():
+        raise ValueError("Mã đơn hàng không hợp lệ!")
+
+    order_id = int(order_number)
+
+    order = DonDatHang.query.get(order_id)
+
+    if not order:
+        raise ValueError("Không tìm thấy đơn hàng!")
+
+    payment = ThanhToan.query.filter_by(
+        don_dat_hang_id=order_id,
+        pay_method="Nhận sách và thanh toán tại quầy"
+    ).first()
+
+    if not payment:
+        raise ValueError("Đây không phải đơn nhận sách tại quầy!")
+
+    details = db.session.query(
+    ChiTietDonHang, Sach.book_name
+    ).join(
+    Sach, ChiTietDonHang.sach_id == Sach.id
+    ).filter(
+    ChiTietDonHang.dot_dat_hang_id == order_id
+    ).all()
+
+    return order, payment, details
+
+def expire_pickup_orders():# Hủy đơn hàng tự động
+    now = datetime.now()
+    try:
+        orders = DonDatHang.query.filter(
+            DonDatHang.expires_at <= now,
+            DonDatHang.stock_reserved == True,
+            DonDatHang.status.in_([
+                "Chờ xác nhận",
+                "Đã xác nhận",
+                "Chờ nhận sách"
+            ])
+        ).order_by(DonDatHang.id).with_for_update().all()
+        count = 0
+        for order in orders:
+            payment = order.thanh_toan
+            if not payment:
+                continue
+            if payment.pay_method != "Nhận sách và thanh toán tại quầy":
+                continue
+            if payment.status not in ("Chờ thanh toán", "Chờ xác nhận"):
+                continue
+            if order.hoa_don:
+               continue
+            # Hoàn lại sách đã giữ
+            details = sorted(
+                order.chi_tiet_don_hangs,
+                key=lambda detail: detail.sach_id
+            )
+            for detail in details:
+                sach = Sach.query.filter_by(
+                    id=detail.sach_id
+                ).with_for_update().first()
+                if not sach:
+                    raise ValueError("Không tìm thấy sách để hoàn kho!")
+                sach.quantity += detail.quantity
+            order.status = "Đã hủy"
+            order.stock_reserved = False
+            payment.status = "Đã hủy"
+            count += 1
+        db.session.commit()
+        return count
+    except Exception:
+        db.session.rollback()
+        raise
+
+def confirm_pickup_order(order_code):
+    order_code = order_code.strip().upper()
+
+    if not order_code.startswith("NSBST"):
+        raise ValueError("Mã đơn hàng không hợp lệ!")
+
+    order_number = order_code[5:]
+
+    if not order_number.isascii() or not order_number.isdigit():
+        raise ValueError("Mã đơn hàng không hợp lệ!")
+
+    order_id = int(order_number)
+
+    try:
+        order = DonDatHang.query.filter_by(
+            id=order_id
+        ).with_for_update().first()
+
+        if not order:
+            raise ValueError("Không tìm thấy đơn hàng!")
+
+        if order.status != "Chờ xác nhận":
+            raise ValueError("Đơn hàng không ở trạng thái chờ xác nhận!")
+
+        payment = order.thanh_toan
+
+        if not payment or payment.pay_method != "Nhận sách và thanh toán tại quầy":
+            raise ValueError("Đây không phải đơn nhận sách tại quầy!")
+
+        if payment.status not in ("Chờ thanh toán", "Chờ xác nhận"):
+            raise ValueError("Trạng thái thanh toán không hợp lệ!")
+
+        if not order.stock_reserved:
+            raise ValueError("Đơn hàng chưa được giữ sách!")
+
+        if not order.expires_at or order.expires_at <= datetime.now():
+            raise ValueError("Đơn hàng không còn trong thời hạn nhận sách!")
+
+        if order.hoa_don:
+            raise ValueError("Đơn hàng đã có hóa đơn!")
+
+        order.status = "Đã xác nhận"
+
+        db.session.commit()
+
+        return order.id
+
+    except Exception:
+        db.session.rollback()
+        raise
+
+def pay_pickup_order(order_code):
+    order_code = order_code.strip().upper()
+
+    if not order_code.startswith("NSBST"):
+        raise ValueError("Mã đơn hàng không hợp lệ!")
+
+    order_number = order_code[5:]
+
+    if not order_number.isascii() or not order_number.isdigit():
+        raise ValueError("Mã đơn hàng không hợp lệ!")
+
+    order_id = int(order_number)
+
+    try:
+        order = DonDatHang.query.filter_by(
+            id=order_id
+        ).with_for_update().first()
+
+        if not order:
+            raise ValueError("Không tìm thấy đơn hàng!")
+
+        if order.status != "Đã xác nhận":
+            raise ValueError("Đơn hàng chưa được xác nhận hoặc đã được xử lý!")
+
+        payment = order.thanh_toan
+
+        if not payment:
+            raise ValueError("Không tìm thấy thông tin thanh toán!")
+
+        if payment.pay_method != "Nhận sách và thanh toán tại quầy":
+            raise ValueError("Đây không phải đơn nhận sách tại quầy!")
+
+        if payment.status not in ("Chờ thanh toán", "Chờ xác nhận"):
+            raise ValueError("Trạng thái thanh toán không hợp lệ!")
+
+        if not order.stock_reserved:
+            raise ValueError("Đơn hàng chưa được giữ sách!")
+
+        if not order.expires_at or order.expires_at <= datetime.now():
+            raise ValueError("Đơn hàng đã quá hạn nhận sách!")
+
+        if order.hoa_don:
+            raise ValueError("Đơn hàng đã có hóa đơn!")
+
+        # Cập nhật trạng thái thanh toán
+        payment.status = "Đã thanh toán"
+        order.status = "Đã thanh toán"
+
+        db.session.commit()
+
+        return order.id
+
+    except Exception:
+        db.session.rollback()
+        raise
+
+def create_pickup_invoice(order_code):
+    order_code = order_code.strip().upper()
+
+    if not order_code.startswith("NSBST"):
+        raise ValueError("Mã đơn hàng không hợp lệ!")
+
+    order_number = order_code[5:]
+
+    if not order_number.isascii() or not order_number.isdigit():
+        raise ValueError("Mã đơn hàng không hợp lệ!")
+
+    order_id = int(order_number)
+
+    try:
+        # Kiểm tra quyền nhân viên
+        if not current_user.is_authenticated or \
+                current_user.user_role != UserRoleEnum.NHAN_VIEN:
+            raise ValueError("Bạn không có quyền lập hóa đơn!")
+
+        # Tìm đơn hàng
+        order = DonDatHang.query.filter_by(
+            id=order_id
+        ).with_for_update().first()
+
+        if not order:
+            raise ValueError("Không tìm thấy đơn hàng!")
+
+        if order.hoa_don:
+            raise ValueError("Đơn hàng đã được lập hóa đơn!")
+
+        if order.status != "Đã thanh toán":
+            raise ValueError("Đơn hàng chưa thanh toán!")
+
+        payment = order.thanh_toan
+
+        if not payment or payment.status != "Đã thanh toán":
+            raise ValueError("Khách hàng chưa thanh toán!")
+
+        if payment.pay_method != "Nhận sách và thanh toán tại quầy":
+            raise ValueError("Đây không phải đơn nhận tại quầy!")
+
+        if not order.stock_reserved:
+            raise ValueError("Đơn hàng chưa được giữ sách!")
+
+        if not order.chi_tiet_don_hangs:
+            raise ValueError("Đơn hàng không có sách!")
+
+        # Tạo hóa đơn
+        invoice = HoaDon(
+            create_date=datetime.now().date(),
+            total_amount=order.total_amount,
+            nhan_vien_id=current_user.id,
+            don_dat_hang_id=order.id
+        )
+
+        db.session.add(invoice)
+        db.session.flush()
+
+        # Tạo chi tiết hóa đơn
+        for detail in order.chi_tiet_don_hangs:
+            invoice_detail = ChiTietHoaDon(
+                quantity=detail.quantity,
+                selling_price=detail.unit_price,
+                hoa_don_id=invoice.id,
+                sach_id=detail.sach_id
+            )
+
+            db.session.add(invoice_detail)
+
+        # Kết thúc giữ sách
+        # Không trừ tồn kho lần nữa
+        order.stock_reserved = False
+        order.status = "Hoàn thành"
+
+        invoice_id = invoice.id
+
+        db.session.commit()
+
+        return invoice_id
+
+    except Exception:
+        db.session.rollback()
+        raise
+
+def create_direct_invoice(cart):
+    try:
+        if not current_user.is_authenticated or \
+                current_user.user_role != UserRoleEnum.NHAN_VIEN:
+            raise ValueError("Bạn không có quyền bán hàng!")
+
+        if not cart:
+            raise ValueError("Giỏ hàng đang trống!")
+
+        total_amount = 0
+        items = []
+
+        # Kiểm tra sách và số lượng tồn kho
+        for book_id in sorted(cart, key=int):
+            quantity = int(cart[book_id])
+
+            sach = Sach.query.filter_by(
+                id=int(book_id)
+            ).with_for_update().first()
+
+            if not sach:
+                raise ValueError("Không tìm thấy sách!")
+
+            if quantity <= 0:
+                raise ValueError("Số lượng không hợp lệ!")
+
+            if quantity > sach.quantity:
+                raise ValueError(
+                    f"Sách {sach.book_name} chỉ còn {sach.quantity} cuốn!"
+                )
+
+            total_amount += sach.price * quantity
+            items.append((sach, quantity))
+
+        # Tạo hóa đơn bán trực tiếp
+        invoice = HoaDon(
+            create_date=datetime.now().date(),
+            total_amount=total_amount,
+            nhan_vien_id=current_user.id,
+            don_dat_hang_id=None
+        )
+
+        db.session.add(invoice)
+        db.session.flush()
+
+        # Tạo chi tiết hóa đơn và trừ tồn kho
+        for sach, quantity in items:
+            detail = ChiTietHoaDon(
+                quantity=quantity,
+                selling_price=sach.price,
+                hoa_don_id=invoice.id,
+                sach_id=sach.id
+            )
+
+            db.session.add(detail)
+
+            sach.quantity -= quantity
+
+        invoice_id = invoice.id
+        db.session.commit()
+
+        return invoice_id
+
+    except Exception:
+        db.session.rollback()
+        raise
+
+def get_customer_orders(customer_id):
+    return DonDatHang.query.filter(
+        DonDatHang.khach_hang_id == customer_id
+    ).order_by(
+        DonDatHang.create_date.desc(),
+        DonDatHang.id.desc()
+    ).all()
+
+def get_customer_order_detail(order_id, customer_id):
+
+    order = DonDatHang.query.filter_by(
+        id=order_id,
+        khach_hang_id=customer_id
+    ).first()
+
+    if not order:
+        return None, []
+
+    details = db.session.query(
+        ChiTietDonHang, Sach.book_name
+    ).join(
+        Sach, ChiTietDonHang.sach_id == Sach.id
+    ).filter(
+        ChiTietDonHang.dot_dat_hang_id == order.id
+    ).all()
+
+    return order, details
+
+def can_customer_cancel(order):
+    payment = order.thanh_toan
+
+    if not payment or order.hoa_don:
+        return False
+
+    if payment.status not in ("Chờ thanh toán", "Chờ xác nhận"):
+        return False
+
+    if payment.pay_method == "Nhận sách và thanh toán tại quầy":
+        return order.status in ("Chờ xác nhận", "Đã xác nhận")
+
+    if payment.pay_method == "Thanh toán khi nhận hàng":
+        return order.status == "Chờ xác nhận"
+
+    return False
+
+
+def cancel_customer_order(order_id, customer_id):
+    try:
+        # Tìm đơn hàng thuộc khách hàng đang đăng nhập
+        order = DonDatHang.query.filter_by(
+            id=order_id,
+            khach_hang_id=customer_id
+        ).with_for_update().first()
+
+        if not order:
+            raise ValueError("Không tìm thấy đơn hàng!")
+
+        # Kiểm tra điều kiện hủy đơn
+        if not can_customer_cancel(order):
+            raise ValueError("Đơn hàng không thể hủy!")
+
+        payment = order.thanh_toan
+
+        # Hoàn lại tồn kho nếu đơn đã giữ sách
+        if order.stock_reserved:
+
+            details = sorted(
+                order.chi_tiet_don_hangs,
+                key=lambda detail: detail.sach_id
+            )
+
+            for detail in details:
+
+                sach = Sach.query.filter_by(
+                    id=detail.sach_id
+                ).with_for_update().first()
+
+                if not sach:
+                    raise ValueError("Không tìm thấy sách để hoàn kho!")
+
+                sach.quantity += detail.quantity
+
+        # Cập nhật trạng thái
+        order.stock_reserved = False
+        order.status = "Đã hủy"
+        payment.status = "Đã hủy"
+
+        db.session.commit()
+
+        return order.id
+
     except Exception:
         db.session.rollback()
         raise

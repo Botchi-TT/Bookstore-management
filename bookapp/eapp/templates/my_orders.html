@@ -1,0 +1,252 @@
+{% extends 'layout/base.html' %}
+
+{% block content %}
+
+<div class="container mt-4 mb-5">
+
+    <h2 class="text-primary fw-bold text-center mb-4">
+        ĐƠN HÀNG CỦA TÔI
+    </h2>
+    {% if orders %}
+    <div class="table-responsive">
+        <table class="table table-bordered table-hover">
+            <thead class="table-primary">
+                <tr>
+                    <th>Mã đơn hàng</th>
+                    <th>Ngày đặt</th>
+                    <th>Phương thức thanh toán</th>
+                    <th>Địa chỉ giao hàng</th>
+                    <th>Tổng tiền</th>
+                    <th>Trạng thái</th>
+                    <th>Thanh toán</th>
+                    <th>Hạn nhận sách</th>
+                    <th>Thời gian còn lại</th>
+                    <th>Thao tác</th>
+            </thead>
+            <tbody>
+                {% for order in orders %}
+                <tr>
+                    <!-- 1. Mã đơn hàng -->
+                    <td>
+                        <strong>
+                            NSBST{{ "%06d"|format(order.id) }}
+                        </strong>
+                    </td>
+
+                    <!-- 2. Ngày đặt -->
+                    <td>
+                        {{ order.create_date.strftime(
+                        '%H:%M - %d/%m/%Y'
+                        ) if order.create_date else '' }}
+                    </td>
+
+                    <!-- 3. Phương thức thanh toán -->
+                    <td>
+                        {% if order.thanh_toan %}
+                        {{ order.thanh_toan.pay_method }}
+                        {% else %}
+                        Chưa xác định
+                        {% endif %}
+                    </td>
+
+                    <!-- 4. Địa chỉ giao hàng -->
+                    <td>
+                        {% if order.thanh_toan and order.thanh_toan.pay_method == "Nhận sách và thanh toán tại quầy" %}
+                        <span class="text-muted">—</span>
+                        {% else %}
+                        {{ order.shipping_address or "Chưa có địa chỉ" }}
+                        {% endif %}
+                    </td>
+
+                    <!-- 5. Tổng tiền -->
+                    <td class="text-danger fw-bold">
+                        {{ "{:,.0f}".format(order.total_amount) }} đ
+                    </td>
+
+                    <!-- 6. Trạng thái đơn hàng -->
+                    <td>
+                        {% if order.status == "Chờ xác nhận" %}
+
+                        <span class="badge bg-warning text-dark">
+                            Chờ xác nhận
+                        </span>
+
+                        {% elif order.status == "Đã xác nhận" %}
+
+                        <span class="badge bg-primary">
+                            Đã xác nhận
+                        </span>
+
+                        {% elif order.status == "Đã thanh toán" %}
+
+                        <span class="badge bg-info text-dark">
+                            Đã thanh toán
+                        </span>
+
+                        {% elif order.status == "Hoàn thành" %}
+
+                        <span class="badge bg-success">
+                            Hoàn thành
+                        </span>
+
+                        {% elif order.status == "Đã hủy" %}
+
+                        <span class="badge bg-danger">
+                            Đã hủy
+                        </span>
+
+                        {% else %}
+
+                        {{ order.status or "Chưa xác định" }}
+
+                        {% endif %}
+                    </td>
+
+                    <!-- 7. Trạng thái thanh toán -->
+                    <td>
+                        {% if order.thanh_toan %}
+                        {{ order.thanh_toan.status }}
+                        {% else %}
+                        Chưa xác định
+                        {% endif %}
+                    </td>
+
+                    <!-- 8. Hạn nhận sách -->
+                    <td>
+                        {% if order.thanh_toan and order.thanh_toan.pay_method == "Nhận sách và thanh toán tại quầy" %}
+
+                        {% if order.expires_at %}
+
+                        {{ order.expires_at.strftime('%H:%M - %d/%m/%Y') }}
+
+                        {% else %}
+
+                        Chưa có thời hạn
+
+                        {% endif %}
+
+                        {% else %}
+
+                        <span class="text-muted">—</span>
+
+                        {% endif %}
+                    </td>
+
+                    <!-- 9. Thời gian còn lại -->
+                    <td>
+                        {% if order.thanh_toan and order.thanh_toan.pay_method == "Nhận sách và thanh toán tại quầy" %}
+
+                        {% if order.status == "Đã hủy" %}
+
+                        <span class="text-danger fw-bold">
+                            Đã hủy
+                        </span>
+
+                        {% elif order.status == "Hoàn thành" %}
+
+                        <span class="text-success fw-bold">
+                            Đã nhận sách
+                        </span>
+
+                        {% elif order.status == "Đã thanh toán" %}
+
+                        <span class="text-success">
+                            Đã thanh toán
+                        </span>
+
+                        {% elif order.expires_at and order.stock_reserved %}
+
+                        <span class="countdown fw-bold" data-remaining="{{ (order.expires_at - now).total_seconds() }}">
+                            Đang tính...
+                        </span>
+
+                        {% else %}
+
+                        <span class="text-muted">
+                            Chưa có thời hạn
+                        </span>
+
+                        {% endif %}
+
+                        {% else %}
+
+                        <span class="text-muted">—</span>
+
+                        {% endif %}
+                    </td>
+
+                    <!-- Thêm nút xem chi tiết -->
+                    <td>
+                        <a href="{{ url_for('order_detail', order_id=order.id) }}"
+                            class="btn btn-outline-primary btn-sm">
+                            Xem chi tiết
+                        </a>
+                    </td>
+
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="alert alert-info text-center">
+        Bạn chưa có đơn hàng nào!
+    </div>
+    {% endif %}
+</div>
+
+<script>
+    const countdowns = document.querySelectorAll(".countdown");
+    const startTime = Date.now();
+
+    function updateCountdown() {
+
+        const elapsed = (Date.now() - startTime) / 1000;
+
+        countdowns.forEach(function (element) {
+
+            let remaining = Math.ceil(
+                Number(element.dataset.remaining) - elapsed
+            );
+
+            if (remaining <= 0) {
+                element.innerText = "Đã hết hạn";
+                element.classList.remove(
+                    "text-success", "text-warning"
+                );
+                element.classList.add("text-danger");
+                return;
+            }
+
+            let hours = Math.floor(remaining / 3600);
+            let minutes = Math.floor((remaining % 3600) / 60);
+            let seconds = remaining % 60;
+
+            element.innerText =
+                hours + " giờ " +
+                minutes + " phút " +
+                seconds + " giây";
+
+            element.classList.remove(
+                "text-danger",
+                "text-warning",
+                "text-success"
+            );
+
+            if (remaining < 3600) {
+                element.classList.add("text-danger");
+            } else if (remaining < 21600) {
+                element.classList.add("text-warning");
+            } else {
+                element.classList.add("text-success");
+            }
+        });
+    }
+
+    updateCountdown();
+
+    setInterval(updateCountdown, 1000);
+</script>
+
+
+{% endblock %}

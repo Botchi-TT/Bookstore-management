@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="vi">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Hóa đơn HD{{ "%06d"|format(invoice.id) }}</title>
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #eeeeee;
+            margin: 0;
+            padding: 20px;
+            color: #222;
+        }
+
+        .invoice {
+            max-width: 750px;
+            margin: auto;
+            padding: 30px;
+            background: white;
+            border: 1px solid #ddd;
+        }
+
+        .header {
+            text-align: center;
+            margin-bottom: 25px;
+        }
+
+        .header h1 {
+            margin-bottom: 5px;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 20px;
+        }
+
+        th,
+        td {
+            border: 1px solid #999;
+            padding: 10px;
+        }
+
+        th {
+            background: #f2f2f2;
+        }
+
+        .text-end {
+            text-align: right;
+        }
+
+        .total {
+            font-size: 22px;
+            text-align: right;
+            margin-top: 20px;
+            font-weight: bold;
+        }
+
+        .footer {
+            margin-top: 35px;
+            text-align: center;
+            font-style: italic;
+        }
+
+        .actions {
+            text-align: center;
+            margin-top: 25px;
+        }
+
+        .btn {
+            display: inline-block;
+            padding: 12px 20px;
+            border: none;
+            border-radius: 5px;
+            color: white;
+            text-decoration: none;
+            cursor: pointer;
+            font-size: 16px;
+        }
+
+        .btn-print {
+            background: #198754;
+        }
+
+        .btn-back {
+            background: #0d6efd;
+        }
+
+        @page {
+            size: A4;
+            margin: 12mm;
+        }
+
+        @media print {
+            body {
+                background: white;
+                margin: 0;
+                padding: 0;
+            }
+
+            .invoice {
+                max-width: none;
+                border: none;
+                padding: 0;
+            }
+
+            .actions {
+                display: none;
+            }
+
+            tr {
+                break-inside: avoid;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="invoice">
+
+        <div class="header">
+            <h1>NHÀ SÁCH BOOKSTORE</h1>
+            <h2>HÓA ĐƠN BÁN HÀNG</h2>
+
+            <p>
+                Mã hóa đơn:
+                <strong>
+                    HD{{ "%06d"|format(invoice.id) }}
+                </strong>
+            </p>
+        </div>
+
+        <hr>
+
+        <p>
+            <strong>Ngày lập:</strong>
+            {{ invoice.create_date.strftime('%d/%m/%Y')
+            if invoice.create_date else '' }}
+        </p>
+
+        <p>
+            <strong>Nhân viên:</strong>
+            {{ invoice.nhan_vien.name }}
+        </p>
+
+        {% if invoice.don_dat_hang_id %}
+
+        <p>
+            <strong>Mã đơn hàng:</strong>
+            NSBST{{ "%06d"|format(invoice.don_dat_hang_id) }}
+        </p>
+
+        <p>
+            <strong>Hình thức:</strong>
+            Đặt online và nhận sách tại quầy
+        </p>
+
+        {% else %}
+
+        <p>
+            <strong>Hình thức:</strong>
+            Mua sách trực tiếp tại quầy
+        </p>
+
+        {% endif %}
+
+        <table>
+            <thead>
+                <tr>
+                    <th>STT</th>
+                    <th>Tên sách</th>
+                    <th>Số lượng</th>
+                    <th>Đơn giá</th>
+                    <th>Thành tiền</th>
+                </tr>
+            </thead>
+
+            <tbody>
+
+                {% for detail, book_name in details %}
+
+                <tr>
+                    <td>{{ loop.index }}</td>
+
+                    <td>{{ book_name }}</td>
+
+                    <td class="text-end">
+                        {{ detail.quantity }}
+                    </td>
+
+                    <td class="text-end">
+                        {{ "{:,.0f}".format(
+                        detail.selling_price
+                        ) }} đ
+                    </td>
+
+                    <td class="text-end">
+                        {{ "{:,.0f}".format(
+                        detail.quantity * detail.selling_price
+                        ) }} đ
+                    </td>
+                </tr>
+
+                {% endfor %}
+
+            </tbody>
+        </table>
+
+        <p>
+            <strong>Tổng số lượng:</strong>
+            {{ total_quantity }} cuốn
+        </p>
+
+        <div class="total">
+            TỔNG THANH TOÁN:
+            {{ "{:,.0f}".format(invoice.total_amount) }} đ
+        </div>
+
+        <p class="text-end">
+            <strong>Trạng thái:</strong>
+            Đã thanh toán
+        </p>
+
+        <hr>
+
+        <div class="footer">
+            <p>Cảm ơn quý khách đã mua sách!</p>
+            <p>Hẹn gặp lại quý khách.</p>
+        </div>
+
+        <div class="actions">
+
+            <button class="btn btn-print" onclick="window.print()">
+                In hóa đơn
+            </button>
+
+            <a href="{{ back_url }}" class="btn btn-back">
+                Quay lại bán hàng
+            </a>
+
+        </div>
+
+    </div>
+
+</body>
+
+</html>
