@@ -1,3 +1,4 @@
+from datetime import date
 from flask import redirect, request, flash, url_for
 from flask_admin import Admin, AdminIndexView, BaseView, expose
 from flask_admin.contrib.sqla import ModelView
@@ -186,7 +187,54 @@ class StatsView(RoleBaseView):
 
     @expose('/')
     def index(self):
-        return self.render('admin/stats.html')
+        # Tải toàn bộ loại sách để hiển thị trong danh sách lựa chọn tiêu chí
+        categories = dao.load_categories()
+        current_year = date.today().year
+        # Tạo danh sách 6 năm gần nhất (từ năm hiện tại lùi về trước) cho dropdown chọn năm
+        available_years = list(range(current_year, current_year - 6, -1))
+
+        # Đọc các tham số tiêu chí do người dùng gửi lên từ form lọc (method GET)
+        selected_month = request.args.get('month', '').strip()
+        selected_year = request.args.get('year', str(current_year)).strip()
+        selected_category_id = request.args.get('category_id', '').strip()
+        is_confirmed = request.args.get('confirm') == '1'
+
+        err_msg = None
+        report_data = None
+        selected_category_name = "Tất cả loại sách"
+
+        # Chỉ kiểm tra và truy vấn thống kê khi người dùng đã bấm nút "Xác nhận xem báo cáo"
+        if is_confirmed:
+            year, month, category_id, err_msg = dao.validate_report_criteria(
+                selected_month, selected_year, selected_category_id
+            )
+
+            # Nếu tiêu chí hợp lệ thì lấy dữ liệu hóa đơn/đơn hàng và tính thống kê
+            if not err_msg:
+                report_data = dao.get_revenue_stats(
+                    year=year, month=month, category_id=category_id
+                )
+
+                # Lấy tên loại sách tương ứng để hiển thị tiêu đề báo cáo rõ ràng hơn
+                if category_id is not None:
+                    matched_category = next(
+                        (c for c in categories if c.id == category_id), None
+                    )
+                    if matched_category:
+                        selected_category_name = matched_category.category_name
+
+        return self.render(
+            'admin/stats.html',
+            categories=categories,
+            available_years=available_years,
+            selected_month=selected_month,
+            selected_year=selected_year,
+            selected_category_id=selected_category_id,
+            selected_category_name=selected_category_name,
+            is_confirmed=is_confirmed,
+            err_msg=err_msg,
+            report_data=report_data,
+        )
 
 
 class AdminOnlyView(RoleModelView):

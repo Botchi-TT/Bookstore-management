@@ -1,6 +1,341 @@
 {% extends 'admin/master.html' %}
 
 {% block body %}
-<h2 class="text-info">Thống kê &amp; Báo cáo</h2>
-<p>Khu vực hiển thị biểu đồ doanh thu và tần suất bán sách.</p>
+<div class="container-fluid py-3">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <div>
+            <h2 class="text-info mb-1">Thống kê &amp; Báo cáo doanh thu</h2>
+            <p class="text-muted mb-0">Chọn loại sách và thời gian (tháng/năm) để xem báo cáo bán hàng.</p>
+        </div>
+    </div>
+
+    <!-- Form chọn tiêu chí báo cáo: Loại sách + Tháng + Năm + Nút xác nhận -->
+    <div class="card shadow-sm mb-4">
+        <div class="card-header bg-light font-weight-bold">
+            Bộ lọc tiêu chí báo cáo
+        </div>
+        <div class="card-body">
+            <form method="get" action="{{ url_for('stats.index') }}">
+                <!-- Tham số ẩn để phân biệt lần mới mở trang với lúc đã bấm xác nhận -->
+                <input type="hidden" name="confirm" value="1">
+
+                <div class="form-row align-items-end">
+                    <!-- Chọn loại sách -->
+                    <div class="form-group col-md-4 mb-md-0">
+                        <label for="category_id" class="font-weight-bold">Loại sách</label>
+                        <select id="category_id" name="category_id" class="form-control">
+                            <option value="">-- Tất cả loại sách --</option>
+                            {% for c in categories %}
+                            <option value="{{ c.id }}"
+                                {% if selected_category_id == (c.id | string) %}selected{% endif %}>
+                                {{ c.category_name }}
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <!-- Chọn tháng cần báo cáo (1 - 12) bằng dropdown đồng bộ giao diện -->
+                    <div class="form-group col-md-3 mb-md-0">
+                        <label for="month" class="font-weight-bold">Tháng báo cáo</label>
+                        <select id="month" name="month" class="form-control">
+                            <option value="">-- Chọn tháng --</option>
+                            {% for m in range(1, 13) %}
+                            <option value="{{ m }}"
+                                {% if selected_month == (m | string) %}selected{% endif %}>
+                                Tháng {{ "%02d"|format(m) }}
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <!-- Chọn năm cần báo cáo -->
+                    <div class="form-group col-md-2 mb-md-0">
+                        <label for="year" class="font-weight-bold">Năm</label>
+                        <select id="year" name="year" class="form-control">
+                            {% for y in available_years %}
+                            <option value="{{ y }}"
+                                {% if selected_year == (y | string) %}selected{% endif %}>
+                                {{ y }}
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <!-- Nút xác nhận xem báo cáo và nút đặt lại bộ lọc -->
+                    <div class="form-group col-md-3 mb-0 d-flex">
+                        <button type="submit" class="btn btn-primary mr-2 flex-fill">
+                            Xác nhận xem báo cáo
+                        </button>
+                        <a href="{{ url_for('stats.index') }}" class="btn btn-outline-secondary">
+                            Đặt lại
+                        </a>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Hiển thị thông báo lỗi nếu tiêu chí không hợp lệ -->
+    {% if err_msg %}
+    <div class="alert alert-danger" role="alert">
+        {{ err_msg }}
+    </div>
+    {% endif %}
+
+    <!-- Khu vực hiển thị kết quả báo cáo và biểu đồ sau khi xác nhận hợp lệ -->
+    {% if report_data is not none %}
+    <div class="mb-3">
+        <h5>
+            Kết quả thống kê tháng
+            <strong>{{ "%02d"|format(selected_month | int) }}/{{ selected_year }}</strong>
+            — Loại sách: <strong>{{ selected_category_name }}</strong>
+        </h5>
+    </div>
+
+    <!-- 3 thẻ tóm tắt chỉ số tổng quan -->
+    <div class="row mb-4">
+        <div class="col-md-4 mb-2">
+            <div class="card border-primary shadow-sm h-100">
+                <div class="card-body">
+                    <div class="text-muted small text-uppercase font-weight-bold mb-1">Tổng doanh thu</div>
+                    <h3 class="text-primary mb-0">
+                        {{ "{:,.0f}".format(report_data.grand_total_revenue) }} VNĐ
+                    </h3>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4 mb-2">
+            <div class="card border-success shadow-sm h-100">
+                <div class="card-body">
+                    <div class="text-muted small text-uppercase font-weight-bold mb-1">Tổng số lượng sách bán</div>
+                    <h3 class="text-success mb-0">
+                        {{ report_data.grand_total_quantity }} cuốn
+                    </h3>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4 mb-2">
+            <div class="card border-info shadow-sm h-100">
+                <div class="card-body">
+                    <div class="text-muted small text-uppercase font-weight-bold mb-1">Tổng số đơn / hóa đơn</div>
+                    <h3 class="text-info mb-0">
+                        {{ report_data.total_invoices }} đơn
+                    </h3>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {% if report_data['items'] %}
+    <div class="row">
+        <!-- Bảng số liệu thống kê chi tiết từng đầu sách -->
+        <div class="col-lg-7 mb-4">
+            <div class="card shadow-sm h-100">
+                <div class="card-header bg-light font-weight-bold">
+                    Bảng thống kê chi tiết theo sách
+                </div>
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-bordered table-hover mb-0">
+                            <thead class="thead-light">
+                                <tr>
+                                    <th class="text-center">#</th>
+                                    <th>Tên sách</th>
+                                    <th class="text-right">SL bán</th>
+                                    <th class="text-right">Số đơn</th>
+                                    <th class="text-right">Doanh thu (VNĐ)</th>
+                                    <th class="text-right">Tỷ lệ</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for item in report_data['items'] %}
+                                <tr>
+                                    <td class="text-center">{{ loop.index }}</td>
+                                    <td>{{ item.book_name }}</td>
+                                    <td class="text-right">{{ item.total_quantity }}</td>
+                                    <td class="text-right">{{ item.invoice_count }}</td>
+                                    <td class="text-right font-weight-bold">
+                                        {{ "{:,.0f}".format(item.total_revenue) }}
+                                    </td>
+                                    <td class="text-right">{{ item.revenue_percent }}%</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                            <tfoot class="bg-light font-weight-bold">
+                                <tr>
+                                    <td colspan="2" class="text-right">Tổng cộng</td>
+                                    <td class="text-right">{{ report_data.grand_total_quantity }}</td>
+                                    <td class="text-right">{{ report_data.total_invoices }}</td>
+                                    <td class="text-right text-primary">
+                                        {{ "{:,.0f}".format(report_data.grand_total_revenue) }}
+                                    </td>
+                                    <td class="text-right">100%</td>
+                                </tr>
+                            </tfoot>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Biểu đồ vành khuyên (Doughnut) thể hiện tỷ trọng % doanh thu giữa các sách -->
+        <div class="col-lg-5 mb-4">
+            <div class="card shadow-sm h-100">
+                <div class="card-header bg-light font-weight-bold">
+                    Tỷ trọng doanh thu theo sách (%)
+                </div>
+                <div class="card-body d-flex align-items-center justify-content-center">
+                    <div style="position: relative; width: 100%; height: 280px;">
+                        <canvas id="revenueShareChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Hàng dưới: Biểu đồ cột ngang xếp hạng doanh thu giúp đọc rõ tên sách dài -->
+    <div class="row">
+        <div class="col-12 mb-4">
+            <div class="card shadow-sm">
+                <div class="card-header bg-light font-weight-bold">
+                    Xếp hạng doanh thu và số lượng bán theo đầu sách
+                </div>
+                <div class="card-body">
+                    <div id="rankingChartContainer" style="position: relative; width: 100%; min-height: 220px;">
+                        <canvas id="revenueRankingChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Nhúng Chart.js qua CDN và khởi tạo 2 biểu đồ từ dữ liệu Flask truyền xuống -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script>
+        (function () {
+            const items = {{ report_data['items'] | tojson }};
+            const labels = items.map(function (item) { return item.book_name; });
+            const revenues = items.map(function (item) { return item.total_revenue; });
+            const percents = items.map(function (item) { return item.revenue_percent; });
+
+            // Bảng màu hài hòa dùng lặp lại nếu danh sách có nhiều đầu sách
+            const palette = [
+                'rgba(54, 162, 235, 0.8)',
+                'rgba(40, 167, 69, 0.8)',
+                'rgba(255, 193, 7, 0.85)',
+                'rgba(23, 162, 184, 0.8)',
+                'rgba(111, 66, 193, 0.8)',
+                'rgba(253, 126, 20, 0.8)',
+                'rgba(220, 53, 69, 0.8)',
+                'rgba(32, 201, 151, 0.8)'
+            ];
+            const backgroundColors = items.map(function (_, idx) {
+                return palette[idx % palette.length];
+            });
+
+            // 1. Khởi tạo biểu đồ Doughnut hiển thị tỷ trọng doanh thu (%)
+            const shareCanvas = document.getElementById('revenueShareChart');
+            if (shareCanvas) {
+                new Chart(shareCanvas, {
+                    type: 'doughnut',
+                    data: {
+                        labels: labels,
+                        datasets: [{
+                            data: revenues,
+                            backgroundColor: backgroundColors,
+                            borderColor: '#ffffff',
+                            borderWidth: 2
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        cutout: '58%',
+                        plugins: {
+                            legend: {
+                                position: 'bottom',
+                                labels: { boxWidth: 14, padding: 12 }
+                            },
+                            tooltip: {
+                                callbacks: {
+                                    label: function (context) {
+                                        const idx = context.dataIndex;
+                                        const value = context.parsed || 0;
+                                        const pct = percents[idx] || 0;
+                                        return context.label + ': ' + value.toLocaleString('vi-VN') + ' VNĐ (' + pct + '%)';
+                                    }
+                                }
+                            }
+                        }
+                    }
+                });
+            }
+
+            // 2. Khởi tạo biểu đồ Cột ngang (Horizontal Bar) xếp hạng doanh thu từng sách
+            const rankingCanvas = document.getElementById('revenueRankingChart');
+            const rankingContainer = document.getElementById('rankingChartContainer');
+            if (rankingCanvas && rankingContainer) {
+                // Tự động điều chỉnh chiều cao khung chứa theo số đầu sách để nhãn luôn thoáng, dễ đọc
+                rankingContainer.style.height = Math.max(220, items.length * 48) + 'px';
+
+                new Chart(rankingCanvas, {
+                    type: 'bar',
+                    data: {
+                        labels: labels,
+                        datasets: [{
+                            label: 'Doanh thu (VNĐ)',
+                            data: revenues,
+                            backgroundColor: backgroundColors,
+                            borderRadius: 4,
+                            barThickness: 24
+                        }]
+                    },
+                    options: {
+                        indexAxis: 'y',
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: { display: false },
+                            tooltip: {
+                                callbacks: {
+                                    label: function (context) {
+                                        const item = items[context.dataIndex];
+                                        return [
+                                            'Doanh thu: ' + item.total_revenue.toLocaleString('vi-VN') + ' VNĐ (' + item.revenue_percent + '%)',
+                                            'Số lượng bán: ' + item.total_quantity + ' cuốn',
+                                            'Số đơn/hóa đơn: ' + item.invoice_count + ' đơn'
+                                        ];
+                                    }
+                                }
+                            }
+                        },
+                        scales: {
+                            x: {
+                                beginAtZero: true,
+                                title: { display: true, text: 'Doanh thu (VNĐ)' },
+                                ticks: {
+                                    callback: function (value) {
+                                        return Number(value).toLocaleString('vi-VN');
+                                    }
+                                }
+                            },
+                            y: {
+                                ticks: { autoSkip: false }
+                            }
+                        }
+                    }
+                });
+            }
+        })();
+    </script>
+    {% else %}
+    <!-- Thông báo thân thiện khi tháng/loại sách được chọn chưa có hóa đơn hay đơn đặt hàng nào -->
+    <div class="alert alert-info" role="alert">
+        Chưa có dữ liệu hóa đơn hay đơn đặt hàng nào trong tháng
+        <strong>{{ "%02d"|format(selected_month | int) }}/{{ selected_year }}</strong>
+        cho loại sách <strong>{{ selected_category_name }}</strong>.
+    </div>
+    {% endif %}
+    {% endif %}
+</div>
 {% endblock %}
