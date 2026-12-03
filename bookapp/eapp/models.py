@@ -62,6 +62,8 @@ class DonDatHang(BaseModel):
 
     create_date = Column(Date, default=datetime.now)
     total_amount = Column(Float, default=0)
+    shipping_address = Column(String(250), nullable=False)
+    status = Column(String(50), nullable=False, default="Chờ xác nhận")
     khach_hang_id = Column(Integer, ForeignKey(KhachHang.id), nullable=False)
 
     thanh_toan = relationship("ThanhToan", backref='don_dat_hang', uselist=False, lazy=True)
@@ -73,7 +75,7 @@ class ThanhToan(BaseModel):
 
     pay_method = Column(String(50), nullable=False)
     total_amount = Column(Float, default=0)
-    status = Column(String(50), nullable=False)
+    status = Column(String(50), nullable=False, default="Chờ thanh toán")
 
     don_dat_hang_id = Column(Integer, ForeignKey(DonDatHang.id), unique=True, nullable=False)
 
@@ -147,7 +149,7 @@ class QuyDinh(BaseModel):
 
     quantity_entry_min = Column(Integer, default=150)
     inventory_quantity_min = Column(Integer, default=300)
-    cancer_time = Column(Integer, default=24)
+    cancel_time = Column(Integer, default=24)
 
     quan_tri_id = Column(Integer, ForeignKey(QuanTri.id), nullable=False)
 
@@ -198,6 +200,16 @@ if __name__ == "__main__":
             user_role=UserRoleEnum.QUAN_LY,
         )
         db.session.add(manager)
+        db.session.commit()
+
+        staff = NhanVien(
+            name="Nhân Viên",
+            email="staff@nhasach.vn",
+            user_name="staff",
+            password=str(hashlib.md5("123456".encode("utf-8")).hexdigest()),
+            user_role=UserRoleEnum.QUAN_LY,
+        )
+        db.session.add(staff)
         db.session.commit()
 
         tl1 = TheLoai(category_name="Văn học")
@@ -284,7 +296,7 @@ if __name__ == "__main__":
             quan_tri_id=admin.id,
             quantity_entry_min=150,
             inventory_quantity_min=300,
-            cancer_time=24,
+            cancel_time=24,
         )
         db.session.add(qd)
         db.session.commit()

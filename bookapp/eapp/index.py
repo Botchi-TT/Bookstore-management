@@ -1,5 +1,5 @@
 import math
-from flask import render_template, request, redirect, session
+from flask import render_template, request, redirect, session, abort
 
 import sys
 from pathlib import Path
@@ -80,6 +80,13 @@ def register_view():
 
     return render_template('register.html', msg=msg)
 
+@app.route('/books/<int:book_id>')
+def book_detail(book_id):
+    book = dao.get_book_by_id(book_id)
+    if not book:
+        abort(404)
+    return render_template('book_detail.html', book=book)
+
 @app.route('/cart')
 def cart_view():
     return render_template('cart.html')
@@ -87,16 +94,28 @@ def cart_view():
 @app.route('/api/cart', methods=['POST'])
 def add_to_cart():
     cart = session.get('cart') or {}
+    data = request.json or {}
     book_id = str(request.json.get('id'))
+    qty = max(1, int(data.get('quantity', 1)))
+
+    book = dao.get_book_by_id(int(book_id))
+    if not book:
+        return {'err_msg': 'Không tìm thấy sách!'}, 404
+
+    current_in_cart = cart[book_id]['quantity'] if book_id in cart else 0
+    if current_in_cart + qty > book.quantity:
+        return {
+            'err_msg': f'Kho chỉ còn {book.quantity} cuốn (trong giỏ đã có {current_in_cart} cuốn)!'
+        }, 400
 
     if book_id in cart:
-        cart[book_id]['quantity'] += 1
+        cart[book_id]['quantity'] += qty
     else:
         cart[book_id] = {
             'id': book_id,
-            'name': request.json.get('name'),
-            'price': float(request.json.get('price')),
-            'quantity': 1
+            'name': data.get('name'),
+            'price': float(data.get('price')),
+            'quantity': qty
         }
 
     session['cart'] = cart
@@ -109,6 +128,13 @@ def update_cart(book_id):
     if cart and book_id in cart:
         qty = int(request.json.get('quantity', 1))
         cart[book_id]['quantity'] = max(1, qty)
+        book = dao.get_book_by_id(int(book_id))
+        if book and qty > book.quantity:
+            return {
+                'err_msg': f'Kho chỉ còn {book.quantity} cuốn!',
+                'max_quantity': book.quantity
+            }, 400
+        cart[book_id]['quantity'] = qty
 
     session['cart'] = cart
     return utils.count_cart(cart)

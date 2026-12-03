@@ -1,25 +1,43 @@
-function addToCart(id, name, price) {
+function addToCart(id, name, price, quantity = 1) {
     fetch('/api/cart', {
         method: 'POST',
-        body: JSON.stringify({ id: id, name: name, price: price }),
+        body: JSON.stringify({
+            id: id,
+            name: name,
+            price: price,
+            quantity: Math.max(1, parseInt(quantity) || 1)
+        }),
         headers: { 'Content-Type': 'application/json' }
     })
-    .then(res => res.json())
-    .then(data => {
+    .then(async res => {
+        const data = await res.json();
+        if (!res.ok) {
+            alert(data.err_msg || 'Không thể thêm vào giỏ!');
+            return;
+        }
         for (let e of document.getElementsByClassName('cart-counter')) {
             e.innerText = data.total_quantity;
         }
     });
 }
 
-function buyNow(id, name, price) {
+function buyNow(id, name, price, quantity = 1) {
     fetch('/api/cart', {
         method: 'POST',
-        body: JSON.stringify({ id: id, name: name, price: price }),
+        body: JSON.stringify({
+            id: id,
+            name: name,
+            price: price,
+            quantity: Math.max(1, parseInt(quantity) || 1)
+        }),
         headers: { 'Content-Type': 'application/json' }
     })
-    .then(res => res.json())
-    .then(() => {
+    .then(async res => {
+        const data = await res.json();
+        if (!res.ok) {
+            alert(data.err_msg || 'Không thể mua ngay!');
+            return;
+        }
         window.location.href = '/cart';
     });
 }
@@ -30,8 +48,13 @@ function updateCart(id, obj) {
         body: JSON.stringify({ quantity: obj.value }),
         headers: { 'Content-Type': 'application/json' }
     })
-    .then(res => res.json())
-    .then(data => {
+    .then(async res => {
+        const data = await res.json();
+        if (!res.ok) {
+            alert(data.err_msg || 'Số lượng không hợp lệ!');
+            if (data.max_quantity) obj.value = data.max_quantity;
+            return;
+        }
         for (let e of document.getElementsByClassName('cart-counter')) {
             e.innerText = data.total_quantity;
         }
@@ -39,6 +62,14 @@ function updateCart(id, obj) {
             e.innerText = data.total_amount.toLocaleString('en');
         }
     });
+}
+
+function changeDetailQty(delta, maxQty) {
+    const input = document.getElementById('book-qty');
+    let val = (parseInt(input.value) || 1) + delta;
+    if (val < 1) val = 1;
+    if (maxQty > 0 && val > maxQty) val = maxQty;
+    input.value = val;
 }
 
 function deleteCart(id) {

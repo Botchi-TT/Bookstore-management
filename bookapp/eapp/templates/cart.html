@@ -26,14 +26,14 @@
                                  class="form-control"
                                 value="{{ c.quantity }}"
                                 data-id="{{ c.id }}"
-                                onblur="updateCart(this.dataset.id, this)" />/>
+                                onblur="updateCart(this.dataset.id, this)" >
                     </td>
                     <td class="text-danger fw-semibold">{{ "{:,.0f}".format(c.price) }} đ</td>
                     <td class="text-end">
                         <button type="button"
                                  class="btn btn-outline-danger btn-sm"
                                  data-id="{{ c.id }}"
-                                 onclick="deleteCart(this.dataset.id)"> Xóa</button>>
+                                 onclick="deleteCart(this.dataset.id)"> Xóa </button>
                     </td>
                 </tr>
                 {% endfor %}

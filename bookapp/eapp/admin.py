@@ -1,5 +1,5 @@
 from datetime import date
-from flask import redirect, request
+from flask import redirect, request, flash, url_for
 from flask_admin import Admin, AdminIndexView, BaseView, expose
 from flask_admin.contrib.sqla import ModelView
 from wtforms.fields.numeric import FloatField
@@ -91,14 +91,72 @@ class SalesModelView(RoleModelView):
 class NhapSachView(RoleBaseView):
     allowed_roles = [UserRoleEnum.QUAN_LY]
 
-    @expose('/')
+    @expose('/', methods=['GET', 'POST'])
     def index(self):
-        return self.render('admin/manager/nhap_sach.html')
+        if request.method == 'POST':
+            book_ids = request.form.getlist('book_id[]')
+            book_names = request.form.getlist('book_name[]')
+            categories_list = request.form.getlist('categories[]')
+            authors_list = request.form.getlist('authors[]')
+            prices_entry = request.form.getlist('price_entry[]')
+            selling_prices = request.form.getlist('selling_price[]')
+            quantities = request.form.getlist('quantity[]')
+            images = request.form.getlist('image[]')
+
+            items = []
+            for i in range(len(book_names)):
+                if not book_names[i].strip() and not book_ids[i]:
+                    continue
+                items.append({
+                    'book_id': book_ids[i],
+                    'book_name': book_names[i],
+                    'categories': categories_list[i],
+                    'authors': authors_list[i],
+                    'price_entry': prices_entry[i],
+                    'selling_price': selling_prices[i],
+                    'quantity': quantities[i],
+                    'image': images[i] if i < len(images) else ''
+                })
+
+            try:
+                phieu = dao.create_import_receipt(current_user.id, items)
+                flash(f'Lập phiếu nhập sách #{phieu.id} thành công!', 'success')
+                return redirect(url_for('.index'))
+            except Exception as ex:
+                flash(str(ex), 'error')
+
+        rule = dao.get_latest_rule()
+        books = dao.load_all_books()
+        categories = dao.load_categories()
+        authors = dao.load_authors()
+
+        books_data = [
+            {
+                'id': b.id,
+                'book_name': b.book_name,
+                'price': b.price,
+                'quantity': b.quantity,
+                'image': b.image or '',
+                'categories': ', '.join(tl.category_name for tl in b.the_loais),
+                'authors': ', '.join(tg.author_name for tg in b.tac_gias)
+            }
+            for b in books
+        ]
+
+        return self.render(
+            'admin/manager/nhap_sach.html',
+            rule=rule,
+            books=books,
+            books_data=books_data,
+            categories=categories,
+            authors=authors
+        )
 
 
 class ManagerModelView(RoleModelView):
     allowed_roles = [UserRoleEnum.QUAN_LY, UserRoleEnum.QUAN_TRI]
     readonly_roles = [UserRoleEnum.QUAN_TRI]
+    can_create = False
 
 
 class SachView(ManagerModelView):
