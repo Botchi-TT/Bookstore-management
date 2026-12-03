@@ -15,17 +15,18 @@
             <!-- Ô tìm kiếm ở giữa -->
             <form method="get" action="/" class="flex-grow-1 mx-lg-4" style="max-width: 600px;">
                 <div class="input-group search-box">
-                    <select name="category_id" class="form-select border-0 border-end" style="max-width: 170px;"onchange="this.form.submit()">
+                    <select name="category_id" class="form-select border-0 border-end" style="max-width: 170px;"
+                        onchange="this.form.submit()">
                         <option value="">Tất cả thể loại</option>
                         {% for c in categories %}
-                        <option value="{{ c.id }}"
-                                {% if request.args.get('category_id') == c.id|string %}selected{% endif %}>
-                        {{ c.category_name }}
+                        <option value="{{ c.id }}" {% if request.args.get('category_id')==c.id|string %}selected{% endif
+                            %}>
+                            {{ c.category_name }}
                         </option>
                         {% endfor %}
                     </select>
-                    <input type="text" class="form-control" name="kw"
-                           placeholder="Tìm kiếm sách..." value="{{ request.args.get('kw', '') }}">
+                    <input type="text" class="form-control" name="kw" placeholder="Tìm kiếm sách..."
+                        value="{{ request.args.get('kw', '') }}">
                     <button class="btn px-3" type="submit">
                         <i class="bi bi-search"></i>
                     </button>
@@ -44,27 +45,46 @@
 
                 {% if current_user.is_authenticated %}
                 <div class="d-flex align-items-center gap-3">
-    <span class="d-flex align-items-center gap-1 fw-semibold" style="font-size: 0.9rem;">
-        <i class="bi bi-person-circle fs-4"></i>
-        {{ current_user.user_name }}
-    </span>
-                    <a href="/logout" class="btn btn-sm btn-outline-light">Đăng xuất</a>
+
+                    <span class="d-flex align-items-center gap-1 fw-semibold" style="font-size: 0.9rem;">
+                        <i class="bi bi-person-circle fs-4"></i>
+                        {{ current_user.user_name }}
+                    </span>
+
+                    <!-- Thêm chức năng xem đơn hàng -->
+                    {% if current_user.user_role.name == "KHACH_HANG" %}
+
+                    <a href="{{ url_for('my_orders') }}" class="text-white text-decoration-none text-center">
+
+                        <i class="bi bi-receipt fs-4"></i>
+                        <small class="d-block">Đơn hàng của tôi</small>
+
+                    </a>
+
+                    {% endif %}
+                    <!-- Kết thúc phần thêm mới -->
+
+                    <a href="/logout" class="btn btn-sm btn-outline-light">
+                        Đăng xuất
+                    </a>
+
                 </div>
                 {% else %}
                 <div class="d-flex align-items-center gap-2">
                     <i class="bi bi-person-circle fs-4"></i>
                     <div class="lh-1">
                         <a href="/login" class="d-block text-white text-decoration-none fw-semibold"
-                           style="font-size: 0.88rem;">Đăng nhập</a>
+                            style="font-size: 0.88rem;">Đăng nhập</a>
                         <a href="/register" class="text-white-50 text-decoration-none" style="font-size: 0.75rem;">Đăng
                             ký</a>
                     </div>
                 </div>
-{% endif %}
+                {% endif %}
 
                 <a href="/cart" class="position-relative text-white text-decoration-none">
                     <i class="bi bi-cart3 fs-4"></i>
-                    <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger cart-counter">
+                    <span
+                        class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger cart-counter">
                         {{ carts.total_quantity }}
                     </span>
                 </a>

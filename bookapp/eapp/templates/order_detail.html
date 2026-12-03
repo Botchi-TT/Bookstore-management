@@ -1,0 +1,185 @@
+{% extends 'layout/base.html' %}
+
+{% block content %}
+
+<div class="container mt-4 mb-5">
+
+    <h2 class="text-primary fw-bold text-center mb-4">
+        CHI TIẾT ĐƠN HÀNG
+    </h2>
+    {% if order.status == "Đã hủy" %}
+
+    <div class="alert alert-danger">
+        <i class="bi bi-x-circle"></i>
+        Đơn hàng này đã bị hủy!
+    </div>
+
+    {% endif %}
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+    {% for category, message in messages %}
+    <div class="alert alert-{{ category }}">
+        {{ message }}
+    </div>
+    {% endfor %}
+    {% endwith %}
+
+    <!-- Thông tin đơn hàng -->
+    <div class="card shadow-sm p-4 mb-4">
+
+        <h4 class="text-primary mb-3">
+            THÔNG TIN ĐƠN HÀNG
+        </h4>
+
+        <p>
+            <strong>Mã đơn hàng:</strong>
+            NSBST{{ "%06d"|format(order.id) }}
+        </p>
+
+        <p>
+            <strong>Ngày đặt:</strong>
+            {{ order.create_date.strftime('%H:%M - %d/%m/%Y')
+            if order.create_date else '—' }}
+        </p>
+
+        <p>
+            <strong>Trạng thái đơn hàng:</strong>
+            {{ order.status }}
+        </p>
+
+        {% if order.thanh_toan %}
+
+        <p>
+            <strong>Phương thức thanh toán:</strong>
+            {{ order.thanh_toan.pay_method }}
+        </p>
+
+        <p>
+            <strong>Trạng thái thanh toán:</strong>
+            {{ order.thanh_toan.status }}
+        </p>
+
+        {% if order.thanh_toan.pay_method == "Nhận sách và thanh toán tại quầy" %}
+
+        <p>
+            <strong>Hình thức nhận sách:</strong>
+            Nhận trực tiếp tại nhà sách
+        </p>
+
+        {% if order.expires_at %}
+        <p>
+            <strong>Hạn nhận sách:</strong>
+            <span class="text-danger">
+                {{ order.expires_at.strftime('%H:%M - %d/%m/%Y') }}
+            </span>
+        </p>
+        {% endif %}
+
+        {% else %}
+
+        <p>
+            <strong>Địa chỉ giao hàng:</strong>
+            {{ order.shipping_address or "Chưa có địa chỉ" }}
+        </p>
+
+        {% endif %}
+
+        {% endif %}
+
+    </div>
+
+    <!-- Danh sách sách đã đặt -->
+    <div class="card shadow-sm p-4">
+
+        <h4 class="text-success mb-3">
+            DANH SÁCH SÁCH ĐÃ ĐẶT
+        </h4>
+
+        <div class="table-responsive">
+
+            <table class="table table-bordered table-hover">
+
+                <thead class="table-primary">
+                    <tr>
+                        <th>STT</th>
+                        <th>Tên sách</th>
+                        <th>Số lượng</th>
+                        <th>Đơn giá</th>
+                        <th>Thành tiền</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+
+                    {% for detail, book_name in details %}
+
+                    <tr>
+                        <td>{{ loop.index }}</td>
+
+                        <td>{{ book_name }}</td>
+
+                        <td>{{ detail.quantity }}</td>
+
+                        <td>
+                            {{ "{:,.0f}".format(detail.unit_price) }} đ
+                        </td>
+
+                        <td class="text-danger fw-bold">
+                            {{ "{:,.0f}".format(
+                            detail.quantity * detail.unit_price
+                            ) }} đ
+                        </td>
+
+                    </tr>
+
+                    {% else %}
+
+                    <tr>
+                        <td colspan="5" class="text-center">
+                            Không có thông tin sách.
+                        </td>
+                    </tr>
+
+                    {% endfor %}
+
+                </tbody>
+
+            </table>
+
+        </div>
+
+        <h4 class="text-danger text-end mt-3">
+            Tổng tiền:
+            {{ "{:,.0f}".format(order.total_amount) }} đ
+        </h4>
+
+    </div>
+
+    <!-- Các nút thao tác -->
+    <div class="mt-4 d-flex flex-wrap gap-3">
+
+        <a href="{{ url_for('my_orders') }}" class="btn btn-primary">
+
+            <i class="bi bi-arrow-left"></i>
+            Quay lại danh sách đơn hàng
+
+        </a>
+
+        {% if can_cancel %}
+
+        <form method="POST" action="{{ url_for('cancel_order', order_id=order.id) }}">
+
+            <input type="hidden" name="csrf_token" value="{{ cancel_token }}">
+
+            <button type="submit" class="btn btn-danger"
+                onclick="return confirm('Bạn có chắc chắn muốn hủy đơn hàng này không?')">
+
+                <i class="bi bi-x-circle"></i>
+                Hủy đơn hàng
+
+            </button>
+        </form>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

@@ -1,6 +1,195 @@
 {% extends 'admin/master.html' %}
 
 {% block body %}
-<h2 class="text-primary">Bán sách tại quầy</h2>
-<p>Khu vực dành cho Nhân viên lập hóa đơn bán trực tiếp.</p>
+
+<h2 class="text-primary fw-bold">BÁN SÁCH TẠI QUẦY</h2>
+
+<div class="card p-4 mt-3">
+    <h4>Tra cứu đơn đặt sách</h4>
+
+    <form method="get" action="{{ url_for('ban_hang.index') }}">
+        <div class="mb-3">
+            <label class="form-label">Mã đơn hàng</label>
+            <input type="text" class="form-control" name="order_code" value="{{ order_code or '' }}"
+                placeholder="Nhập mã đơn hàng NSBST..." required>
+        </div>
+
+        <button type="submit" class="btn btn-primary">
+            Tìm đơn hàng
+        </button>
+    </form>
+</div>
+
+{% if err_msg %}
+<div class="alert alert-danger mt-3">
+    {{ err_msg }}
+</div>
+{% endif %}
+
+{% if order %}
+<div class="card p-4 mt-3">
+
+    <h4 class="text-success">THÔNG TIN ĐƠN HÀNG</h4>
+
+    <p>Mã đơn hàng: <strong>{{ order_code | upper }}</strong></p>
+
+    <p>Ngày đặt: {{ order.create_date }}</p>
+    {% if order.expires_at %}
+    <p>Hạn nhận sách:
+        <strong class="text-danger">
+            {{ order.expires_at.strftime('%H:%M:%S - %d/%m/%Y') }}
+        </strong>
+    </p>
+
+    {% endif %}
+    {% if order.status == "Đã hủy" %}
+    <div class="alert alert-danger">
+        Đơn hàng đã bị hủy. Không thể thanh toán đơn hàng này!
+    </div>
+    {% endif %}
+    <p>Phương thức thanh toán: {{ payment.pay_method }}</p>
+
+    <p>Trạng thái đơn hàng: {{ order.status }}</p>
+
+    <p>Giữ sách: {{ order.stock_reserved }}</p>
+
+    <p>Trạng thái thanh toán: {{ payment.status }}</p>
+
+    <table class="table table-bordered">
+        <thead>
+            <tr>
+                <th>Tên sách</th>
+                <th>Số lượng</th>
+                <th>Đơn giá</th>
+                <th>Thành tiền</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for detail, book_name in details %}
+            <tr>
+                <td>{{ book_name }}</td>
+                <td>{{ detail.quantity }}</td>
+                <td>{{ "{:,.0f}".format(detail.unit_price) }} đ</td>
+                <td>{{ "{:,.0f}".format(detail.total_money) }} đ</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <h4 class="text-danger text-end">
+        Tổng tiền đơn hàng:
+        {{ "{:,.0f}".format(order.total_amount) }} đ
+    </h4>
+
+    <div class="mt-3">
+
+        {% if order.status == "Chờ xác nhận"
+        and order.stock_reserved %}
+
+        <form method="POST" action="{{ url_for('ban_hang.confirm_order') }}">
+
+            <input type="hidden" name="order_code" value="{{ order_code }}">
+
+            <input type="hidden" name="csrf_token" value="{{ confirm_token }}">
+
+            <button type="submit" class="btn btn-success"
+                onclick="return confirm('Bạn có muốn xác nhận đơn hàng này không?')">
+                Xác nhận đơn hàng
+            </button>
+
+        </form>
+        {% elif order.status == "Chờ xác nhận"
+        and not order.stock_reserved %}
+
+        <div class="alert alert-warning">
+            Đơn hàng chưa được giữ sách.
+            Không thể xác nhận đơn hàng này!
+        </div>
+
+        {% elif order.status == "Đã xác nhận" %}
+
+        <div class="alert alert-success">
+            Đơn hàng đã được xác nhận.
+            Vui lòng chờ khách đến thanh toán.
+        </div>
+
+        <form method="POST" action="{{ url_for('ban_hang.pay_order') }}">
+
+            <input type="hidden" name="order_code" value="{{ order_code }}">
+
+            <input type="hidden" name="csrf_token" value="{{ confirm_token }}">
+
+            <button type="submit" class="btn btn-success"
+                onclick="return confirm('Bạn đã nhận đủ tiền từ khách hàng chưa?')">
+
+                Xác nhận đã thu tiền
+                ({{ "{:,.0f}".format(order.total_amount) }} đ)
+
+            </button>
+
+        </form>
+
+        {% elif order.status == "Đã thanh toán" %}
+
+        <div class="alert alert-success">
+            Thanh toán thành công!
+            Đơn hàng đang chờ lập hóa đơn và giao sách.
+        </div>
+
+        <form method="POST" action="{{ url_for('ban_hang.create_invoice') }}">
+
+            <input type="hidden" name="order_code" value="{{ order_code }}">
+
+            <input type="hidden" name="csrf_token" value="{{ confirm_token }}">
+
+            <button type="submit" class="btn btn-primary"
+                onclick="return confirm('Xác nhận lập hóa đơn và giao sách cho khách?')">
+                Lập hóa đơn
+            </button>
+
+        </form>
+
+        {% elif order.status == "Hoàn thành" %}
+
+        <div class="alert alert-success">
+
+            <h5>ĐƠN HÀNG ĐÃ HOÀN THÀNH!</h5>
+
+            {% if order.hoa_don %}
+            <p>
+                Mã hóa đơn:
+                <strong>
+                    HD{{ "%06d"|format(order.hoa_don.id) }}
+                </strong>
+            </p>
+
+            <p>
+                Nhân viên lập hóa đơn:
+                {{ order.hoa_don.nhan_vien.name }}
+            </p>
+
+            <p>
+                Tổng tiền:
+                {{ "{:,.0f}".format(order.hoa_don.total_amount) }} đ
+            </p>
+            <a href="{{ url_for('ban_hang.print_invoice', invoice_id=order.hoa_don.id) }}" class="btn btn-primary mt-3">
+                Xem và in hóa đơn
+            </a>
+            {% endif %}
+
+            <p>Khách hàng đã thanh toán và nhận sách.</p>
+
+        </div>
+
+        {% elif order.status == "Đã hủy" %}
+
+        <div class="alert alert-danger">
+            Đơn hàng đã bị hủy!
+        </div>
+
+        {% endif %}
+    </div>
+</div>
+{% endif %}
+
 {% endblock %}

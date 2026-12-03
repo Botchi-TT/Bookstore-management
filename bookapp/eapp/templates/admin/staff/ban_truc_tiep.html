@@ -1,0 +1,194 @@
+{% extends 'admin/master.html' %}
+
+{% block body %}
+
+<h2 class="text-primary fw-bold">
+    BÁN SÁCH TRỰC TIẾP TẠI QUẦY
+</h2>
+
+{% if last_invoice_id %}
+
+<a href="{{ url_for(
+    'ban_hang.print_invoice',
+    invoice_id=last_invoice_id
+) }}" class="btn btn-outline-primary mb-3">
+
+    In lại hóa đơn gần nhất
+    (HD{{ "%06d"|format(last_invoice_id) }})
+
+</a>
+
+{% endif %}
+
+<!-- Tìm kiếm sách -->
+<div class="card p-4 mt-3">
+
+    <h4>Tìm kiếm sách</h4>
+
+    <form method="GET" action="{{ url_for('ban_truc_tiep.index') }}">
+
+        <label>Nhập tên sách</label>
+
+        <input type="text" name="kw" class="form-control mb-3" value="{{ kw }}" placeholder="Nhập tên sách cần tìm..."
+            required>
+
+        <button class="btn btn-primary" type="submit">
+            Tìm sách
+        </button>
+
+    </form>
+
+    {% if books %}
+
+    <table class="table table-bordered mt-3">
+        <thead>
+            <tr>
+                <th>Mã sách</th>
+                <th>Tên sách</th>
+                <th>Đơn giá</th>
+                <th>Tồn kho</th>
+                <th>Thao tác</th>
+            </tr>
+        </thead>
+
+        <tbody>
+            {% for s in books %}
+            <tr>
+                <td>{{ s.id }}</td>
+                <td>{{ s.book_name }}</td>
+                <td>{{ "{:,.0f}".format(s.price) }} đ</td>
+                <td>{{ s.quantity }}</td>
+                <td>
+                    <form method="POST">
+
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+                        <input type="hidden" name="action" value="add">
+
+                        <input type="hidden" name="book_id" value="{{ s.id }}">
+
+                        <input type="hidden" name="kw" value="{{ kw }}">
+
+                        <input type="number" name="quantity" min="1" max="{{ s.quantity }}" value="1"
+                            class="form-control mb-2" style="width: 90px;" required {% if s.quantity <=0 %}disabled{%
+                            endif %}>
+
+                        <button class="btn btn-success btn-sm" type="submit" {% if s.quantity <=0 %}disabled{% endif %}>
+                            Thêm vào giỏ
+                        </button>
+
+                    </form>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    {% elif kw %}
+
+    <div class="alert alert-warning mt-3">
+        Không tìm thấy sách phù hợp!
+    </div>
+
+    {% endif %}
+
+</div>
+
+
+<!-- Giỏ hàng bán trực tiếp -->
+<div class="card p-4 mt-4">
+
+    <h4 class="text-success">GIỎ HÀNG TẠI QUẦY</h4>
+
+    {% if cart_items %}
+
+    <table class="table table-bordered mt-3">
+        <thead>
+            <tr>
+                <th>Tên sách</th>
+                <th>Đơn giá</th>
+                <th>Số lượng</th>
+                <th>Thành tiền</th>
+                <th>Thao tác</th>
+            </tr>
+        </thead>
+
+        <tbody>
+            {% for item in cart_items %}
+            <tr>
+                {% if item.sach %}
+                <td>{{ item.sach.book_name }}</td>
+                <td>
+                    {{ "{:,.0f}".format(item.sach.price) }} đ
+                </td>
+                <td>{{ item.quantity }}</td>
+                <td>
+                    {{ "{:,.0f}".format(
+                    item.sach.price * item.quantity
+                    ) }} đ
+                </td>
+                {% else %}
+                <td colspan="4">Sách không còn tồn tại</td>
+                {% endif %}
+                <td>
+                    <form method="POST">
+
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+                        <input type="hidden" name="action" value="remove">
+
+                        <input type="hidden" name="book_id" value="{{ item.id }}">
+
+                        <input type="hidden" name="kw" value="{{ kw }}">
+
+                        <button class="btn btn-danger btn-sm" type="submit">
+                            Xóa
+                        </button>
+
+                    </form>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <h4 class="text-danger text-end">
+        Tổng tiền: {{ "{:,.0f}".format(total_amount) }} đ
+    </h4>
+
+    <form method="POST" class="mt-3">
+
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+        <input type="hidden" name="action" value="checkout">
+
+        <button type="submit" class="btn btn-primary"
+            onclick="return confirm('Bạn đã thu đủ tiền và muốn lập hóa đơn chưa?')">
+            Thanh toán và lập hóa đơn
+        </button>
+
+    </form>
+
+    <form method="POST" class="mt-2">
+
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+        <input type="hidden" name="action" value="clear">
+
+        <button type="submit" class="btn btn-outline-danger">
+            Xóa giỏ hàng
+        </button>
+
+    </form>
+
+    {% else %}
+
+    <div class="alert alert-info">
+        Chưa có sách nào trong giỏ hàng.
+    </div>
+
+    {% endif %}
+
+</div>
+
+{% endblock %}

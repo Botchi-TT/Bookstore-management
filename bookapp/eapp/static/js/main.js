@@ -94,7 +94,8 @@ function pay() {
     const addressInput = document.getElementById('shipping_address');
     const payMethodInput = document.getElementById('pay_method');
 
-    if (!addressInput.value.trim()) {
+    if (payMethodInput.value !== "Nhận sách và thanh toán tại quầy"
+        && !addressInput.value.trim()) {
         alert('Vui lòng nhập địa chỉ giao hàng trước khi thanh toán!');
         addressInput.focus();
         return;
@@ -104,7 +105,8 @@ function pay() {
         fetch('/api/pay', {
             method: 'POST',
             body: JSON.stringify({
-                address: addressInput.value.trim(),
+                address: payMethodInput.value === "Nhận sách và thanh toán tại quầy"
+                    ? "" : addressInput.value.trim(),
                 pay_method: payMethodInput.value
             }),
             headers: { 'Content-Type': 'application/json' }
@@ -112,11 +114,34 @@ function pay() {
         .then(res => res.json())
         .then(data => {
             if (data.status === 200) {
-                alert('Đặt hàng thành công!');
-                location.reload();
+                 alert('Đặt hàng thành công!\n' +
+                'Mã đơn hàng: ' + data.order_code + '\n' +
+                'Số tiền cần thanh toán: ' +
+                Number(data.total_amount).toLocaleString('vi-VN') + ' đ');
+            location.reload();
+
             } else {
                 alert(`Không thể thanh toán: ${data.err_msg}`);
             }
         });
+    }
+}
+function changePaymentMethod() {
+    let method = document.getElementById("pay_method").value;
+    let address = document.getElementById("shipping_address");
+    let addressGroup = document.getElementById("address-group");
+    let pickupMsg = document.getElementById("pickup-msg");
+    let payBtn = document.getElementById("pay-btn");
+
+    if (method === "Nhận sách và thanh toán tại quầy") {
+        addressGroup.style.display = "none";
+        address.required = false;
+        pickupMsg.style.display = "block";
+        payBtn.innerText = "Xác nhận đặt sách";
+    } else {
+        addressGroup.style.display = "";
+        address.required = true;
+        pickupMsg.style.display = "none";
+        payBtn.innerText = "Thanh toán";
     }
 }
