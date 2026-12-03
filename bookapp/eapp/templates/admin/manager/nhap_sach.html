@@ -1,6 +1,173 @@
 {% extends 'admin/master.html' %}
 
 {% block body %}
-<h2 class="text-success">Lập phiếu nhập sách</h2>
-<p>Khu vực dành cho Quản lý nhập kho sách theo quy định.</p>
+<div class="container-fluid">
+    <h2 class="text-success mb-3">Lập phiếu nhập sách</h2>
+
+    <div class="alert alert-info">
+        <strong>Quy định nhập kho hiện hành:</strong>
+        Số lượng nhập tối thiểu mỗi đầu sách là <strong>{{ rule.quantity_entry_min }}</strong> cuốn;
+        chỉ nhập các đầu sách có tồn kho hiện tại nhỏ hơn <strong>{{ rule.inventory_quantity_min }}</strong> cuốn.
+        <br>
+        <small>Mẹo: Với ô <strong>Thể loại</strong> và <strong>Tác giả</strong>, bạn có thể chọn từ gợi ý hoặc gõ thẳng tên mới (nhiều tên cách nhau bằng dấu phẩy <code>,</code>).</small>
+    </div>
+
+    <datalist id="cate-list">
+        {% for tl in categories %}
+        <option value="{{ tl.category_name }}"></option>
+        {% endfor %}
+    </datalist>
+
+    <datalist id="author-list">
+        {% for tg in authors %}
+        <option value="{{ tg.author_name }}"></option>
+        {% endfor %}
+    </datalist>
+
+    <form method="post" id="import-form">
+        <div class="table-responsive">
+            <table class="table table-bordered align-middle" id="import-table">
+                <thead class="thead-light">
+                    <tr>
+                        <th style="width: 16%;">Chọn sách có sẵn</th>
+                        <th style="width: 16%;">Tên sách *</th>
+                        <th style="width: 14%;">Thể loại *</th>
+                        <th style="width: 14%;">Tác giả *</th>
+                        <th style="width: 10%;">Giá nhập *</th>
+                        <th style="width: 10%;">Giá bán</th>
+                        <th style="width: 9%;">Số lượng *</th>
+                        <th style="width: 11%;">Thành tiền</th>
+                        <th style="width: 5%;"></th>
+                    </tr>
+                </thead>
+                <tbody id="import-rows"></tbody>
+            </table>
+        </div>
+
+        <div class="d-flex justify-content-between align-items-center mt-3">
+            <button type="button" class="btn btn-outline-primary" onclick="addRow()">
+                + Thêm dòng sách
+            </button>
+            <h5 class="mb-0">
+                Tổng tiền nhập: <span id="grand-total" class="text-danger font-weight-bold">0</span> đ
+            </h5>
+        </div>
+
+        <div class="mt-4">
+            <button type="submit" class="btn btn-success btn-lg">
+                Xác nhận lập phiếu nhập
+            </button>
+        </div>
+    </form>
+</div>
+
+<script>
+    const BOOKS = {{ books_data | tojson }};
+    const QTY_MIN = {{ rule.quantity_entry_min }};
+    const INV_MIN = {{ rule.inventory_quantity_min }};
+
+    function buildBookOptions() {
+        let html = '<option value="">-- Nhập sách mới --</option>';
+        for (const b of BOOKS) {
+            const disabled = b.quantity >= INV_MIN ? 'disabled' : '';
+            const label = `${b.book_name} (Tồn: ${b.quantity}${b.quantity >= INV_MIN ? ' - Đủ tồn' : ''})`;
+            html += `<option value="${b.id}" ${disabled}>${label}</option>`;
+        }
+        return html;
+    }
+
+    function addRow() {
+        const tbody = document.getElementById('import-rows');
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+            <td>
+                <select name="book_id[]" class="form-control form-control-sm" onchange="onSelectBook(this)">
+                    ${buildBookOptions()}
+                </select>
+            </td>
+            <td>
+                <input type="text" name="book_name[]" class="form-control form-control-sm"
+                       placeholder="Nhập tên sách" required>
+                <input type="text" name="image[]" class="form-control form-control-sm mt-1"
+                       placeholder="Link ảnh (tùy chọn)">
+            </td>
+            <td>
+                <input type="text" name="categories[]" list="cate-list"
+                       class="form-control form-control-sm"
+                       placeholder="VD: Văn học, Trinh thám" required>
+            </td>
+            <td>
+                <input type="text" name="authors[]" list="author-list"
+                       class="form-control form-control-sm"
+                       placeholder="VD: Nguyễn Nhật Ánh" required>
+            </td>
+            <td>
+                <input type="number" name="price_entry[]" class="form-control form-control-sm price-entry"
+                       min="1" step="1" placeholder="VNĐ" required oninput="recalcTotals()">
+            </td>
+            <td>
+                <input type="number" name="selling_price[]" class="form-control form-control-sm selling-price"
+                       min="0" step="1" placeholder="VNĐ">
+            </td>
+            <td>
+                <input type="number" name="quantity[]" class="form-control form-control-sm qty-input"
+                        min="${QTY_MIN}" max="${INV_MIN}" value="${QTY_MIN}" required oninput="recalcTotals()">
+            </td>
+            <td class="text-right font-weight-bold line-total">0 đ</td>
+            <td class="text-center">
+                <button type="button" class="btn btn-sm btn-outline-danger" onclick="removeRow(this)">&times;</button>
+            </td>
+        `;
+        tbody.appendChild(tr);
+        recalcTotals();
+    }
+
+    function onSelectBook(selectEl) {
+        const tr = selectEl.closest('tr');
+        const book = BOOKS.find(b => String(b.id) === selectEl.value);
+        const nameInput = tr.querySelector('input[name="book_name[]"]');
+        const imgInput = tr.querySelector('input[name="image[]"]');
+        const cateInput = tr.querySelector('input[name="categories[]"]');
+        const authorInput = tr.querySelector('input[name="authors[]"]');
+        const sellInput = tr.querySelector('input[name="selling_price[]"]');
+
+        if (book) {
+            nameInput.value = book.book_name;
+            nameInput.readOnly = true;
+            imgInput.value = book.image;
+            cateInput.value = book.categories;
+            authorInput.value = book.authors;
+            sellInput.value = book.price;
+        } else {
+            nameInput.value = '';
+            nameInput.readOnly = false;
+            imgInput.value = '';
+            cateInput.value = '';
+            authorInput.value = '';
+            sellInput.value = '';
+        }
+    }
+
+    function removeRow(btn) {
+        const tbody = document.getElementById('import-rows');
+        if (tbody.children.length > 1) {
+            btn.closest('tr').remove();
+            recalcTotals();
+        }
+    }
+
+    function recalcTotals() {
+        let grand = 0;
+        document.querySelectorAll('#import-rows tr').forEach(tr => {
+            const price = parseFloat(tr.querySelector('.price-entry').value) || 0;
+            const qty = parseInt(tr.querySelector('.qty-input').value) || 0;
+            const line = price * qty;
+            grand += line;
+            tr.querySelector('.line-total').innerText = line.toLocaleString('vi-VN') + ' đ';
+        });
+        document.getElementById('grand-total').innerText = grand.toLocaleString('vi-VN');
+    }
+
+    window.addEventListener('DOMContentLoaded', () => addRow());
+</script>
 {% endblock %}

@@ -30,10 +30,9 @@
                     <h6 class="card-title fw-semibold mb-1">{{ b.book_name }}</h6>
                     <p class="text-danger fw-bold mb-3">{{ "{:,.0f}".format(b.price) }} đ</p>
                     <div class="mt-auto d-flex gap-2">
-                        <button type="button" class="btn btn-outline-primary btn-sm flex-fill"
-                                onclick="addToCart({{ b.id }}, '{{ b.book_name }}', {{ b.price }})">
-                            Thêm vào giỏ
-                        </button>
+                        <a href="/books/{{ b.id }}" class="btn btn-primary btn-sm flex-fill">
+                            Chi tiết sách
+                        </a>
                         <button type="button" class="btn btn-danger btn-sm flex-fill"
                                 onclick="buyNow({{ b.id }}, '{{ b.book_name }}', {{ b.price }})">
                             Mua
