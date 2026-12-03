@@ -1,7 +1,7 @@
 import hashlib
 from datetime import date, datetime
 from flask_login import current_user
-from sqlalchemy import extract, func
+from sqlalchemy import extract
 from eapp.models import (
     TheLoai, TacGia, Sach, NguoiDung, UserRoleEnum,
     KhachHang, QuanLy, DonDatHang, ChiTietDonHang, ThanhToan,
@@ -113,134 +113,150 @@ def add_order(cart, address, pay_method="Thanh toán khi nhận hàng"):
     db.session.commit()
 
 
-def validate_report_criteria(month_str, year_str, category_id_str):
-    """Kiểm tra tiêu chí báo cáo: bắt buộc chọn tháng và không vượt quá hiện tại."""
-    if not month_str:
-        return None, None, None, "Vui lòng chọn tháng cần xem báo cáo!"
-
+def validate_report_month(month_str, year_str):
+    """Kiểm tra tháng/năm báo cáo hợp lệ và không vượt quá tháng hiện tại."""
     try:
         month = int(month_str)
         year = int(year_str)
-        category_id = int(category_id_str) if category_id_str else None
-    except ValueError:
-        return None, None, None, "Tiêu chí báo cáo không hợp lệ!"
+    except (TypeError, ValueError):
+        return None, None, "Tháng hoặc năm báo cáo không hợp lệ!"
+
+    if not 1 <= month <= 12:
+        return None, None, "Tháng báo cáo phải nằm trong khoảng từ 1 đến 12!"
 
     today = date.today()
     if (year, month) > (today.year, today.month):
-        return None, None, None, "Thời gian báo cáo không được lớn hơn tháng hiện tại!"
+        return None, None, "Thời gian báo cáo không được lớn hơn tháng hiện tại!"
 
-    return year, month, category_id, None
+    return year, month, None
 
 
-def _query_sales_by_source(
-    year, month, category_id, doc_model, detail_model, detail_fk_col, price_col, extra_filters=None
-):
-    """Hàm dùng chung để truy vấn doanh thu và số lượng bán theo từng nguồn (Hóa đơn hoặc Đơn đặt hàng)."""
-    filters = [
-        extract("year", doc_model.create_date) == year,
-        extract("month", doc_model.create_date) == month,
-    ]
-    if extra_filters:
-        filters.extend(extra_filters)
-    if category_id is not None:
-        # Lọc các sách thuộc loại đã chọn qua quan hệ nhiều-nhiều
-        filters.append(Sach.the_loais.any(TheLoai.id == category_id))
-
-    # Truy vấn thống kê gom nhóm theo từng đầu sách
-    rows = (
+def _get_monthly_sale_lines(year, month):
+    """Lấy các dòng bán sách trong tháng từ Hóa đơn và Đơn đặt hàng chưa xuất hóa đơn."""
+    invoice_lines = (
         db.session.query(
-            Sach.id.label("book_id"),
-            Sach.book_name.label("book_name"),
-            func.sum(detail_model.quantity).label("total_quantity"),
-            func.sum(detail_model.quantity * price_col).label("total_revenue"),
-            func.count(func.distinct(doc_model.id)).label("doc_count"),
+            HoaDon.id.label("doc_id"),
+            ChiTietHoaDon.sach_id,
+            ChiTietHoaDon.quantity,
+            (ChiTietHoaDon.quantity * ChiTietHoaDon.selling_price).label("revenue"),
         )
-        .join(detail_model, detail_model.sach_id == Sach.id)
-        .join(doc_model, doc_model.id == detail_fk_col)
-        .filter(*filters)
-        .group_by(Sach.id, Sach.book_name)
+        .join(HoaDon, HoaDon.id == ChiTietHoaDon.hoa_don_id)
+        .filter(
+            extract("year", HoaDon.create_date) == year,
+            extract("month", HoaDon.create_date) == month,
+        )
         .all()
     )
 
-    # Đếm tổng số chứng từ (hóa đơn/đơn hàng) duy nhất thỏa điều kiện để không đếm trùng khi 1 đơn có nhiều sách
-    distinct_doc_count = (
-        db.session.query(func.count(func.distinct(doc_model.id)))
-        .join(detail_model, detail_fk_col == doc_model.id)
-        .join(Sach, Sach.id == detail_model.sach_id)
-        .filter(*filters)
-        .scalar()
+    order_lines = (
+        db.session.query(
+            DonDatHang.id.label("doc_id"),
+            ChiTietDonHang.sach_id,
+            ChiTietDonHang.quantity,
+            (ChiTietDonHang.quantity * ChiTietDonHang.unit_price).label("revenue"),
+        )
+        .join(DonDatHang, DonDatHang.id == ChiTietDonHang.dot_dat_hang_id)
+        .filter(
+            extract("year", DonDatHang.create_date) == year,
+            extract("month", DonDatHang.create_date) == month,
+            ~DonDatHang.hoa_don.has(),
+            DonDatHang.status != "Đã hủy",
+        )
+        .all()
     )
 
-    return rows, int(distinct_doc_count or 0)
+    sale_lines = [("hd", line.doc_id, line) for line in invoice_lines]
+    sale_lines.extend(("ddh", line.doc_id, line) for line in order_lines)
+    return sale_lines
 
 
-def get_revenue_stats(year, month, category_id=None):
-    """Tổng hợp thống kê từ cả Hóa đơn (HoaDon) và Đơn đặt hàng chưa xuất hóa đơn (DonDatHang)."""
-    # Nguồn 1: Các hóa đơn bán trực tiếp hoặc đã xuất hóa đơn
-    invoice_rows, invoice_doc_count = _query_sales_by_source(
-        year=year,
-        month=month,
-        category_id=category_id,
-        doc_model=HoaDon,
-        detail_model=ChiTietHoaDon,
-        detail_fk_col=ChiTietHoaDon.hoa_don_id,
-        price_col=ChiTietHoaDon.selling_price,
-    )
+def get_monthly_reports(year, month):
+    """Tổng hợp 2 báo cáo theo tháng: doanh thu theo thể loại và tần suất sách bán."""
+    sale_lines = _get_monthly_sale_lines(year, month)
+    if not sale_lines:
+        return {
+            "category_items": [],
+            "total_revenue": 0.0,
+            "book_items": [],
+            "total_quantity": 0,
+        }
 
-    # Nguồn 2: Các đơn đặt hàng online chưa gắn với Hóa đơn nào (tránh đếm trùng dữ liệu)
-    order_rows, order_doc_count = _query_sales_by_source(
-        year=year,
-        month=month,
-        category_id=category_id,
-        doc_model=DonDatHang,
-        detail_model=ChiTietDonHang,
-        detail_fk_col=ChiTietDonHang.dot_dat_hang_id,
-        price_col=ChiTietDonHang.unit_price,
-        extra_filters=[~DonDatHang.hoa_don.has()],
-    )
+    book_ids = {line.sach_id for _, _, line in sale_lines}
+    book_map = {
+        book.id: book for book in Sach.query.filter(Sach.id.in_(book_ids)).all()
+    }
 
-    # Gộp số liệu từ cả 2 nguồn theo từng đầu sách (book_id)
-    merged_by_book = {}
-    for row in invoice_rows + order_rows:
-        entry = merged_by_book.setdefault(
-            row.book_id,
+    category_stats = {}
+    book_stats = {}
+    total_revenue = 0.0
+
+    for doc_type, doc_id, line in sale_lines:
+        doc_key = (doc_type, doc_id)
+        quantity = int(line.quantity or 0)
+        revenue = float(line.revenue or 0)
+        total_revenue += revenue
+
+        book = book_map.get(line.sach_id)
+        category_names = (
+            [tl.category_name for tl in book.the_loais]
+            if book and book.the_loais
+            else ["Chưa phân loại"]
+        )
+
+        # Gom doanh thu và số lượt bán theo từng thể loại sách
+        for category_name in category_names:
+            cat_entry = category_stats.setdefault(
+                category_name,
+                {"category_name": category_name, "revenue": 0.0, "doc_keys": set()},
+            )
+            cat_entry["revenue"] += revenue
+            cat_entry["doc_keys"].add(doc_key)
+
+        # Gom số lượng bán theo từng đầu sách
+        book_entry = book_stats.setdefault(
+            line.sach_id,
             {
-                "book_id": row.book_id,
-                "book_name": row.book_name,
-                "total_quantity": 0,
-                "total_revenue": 0.0,
-                "invoice_count": 0,
+                "book_name": book.book_name if book else f"Sách #{line.sach_id}",
+                "categories": ", ".join(category_names),
+                "quantity": 0,
             },
         )
-        entry["total_quantity"] += int(row.total_quantity or 0)
-        entry["total_revenue"] += float(row.total_revenue or 0)
-        entry["invoice_count"] += int(row.doc_count or 0)
+        book_entry["quantity"] += quantity
 
-    # Sắp xếp danh sách giảm dần theo doanh thu
-    stats_items = sorted(
-        merged_by_book.values(),
-        key=lambda item: item["total_revenue"],
-        reverse=True,
+    category_items = [
+        {
+            "category_name": entry["category_name"],
+            "revenue": entry["revenue"],
+            "sale_count": len(entry["doc_keys"]),
+        }
+        for entry in category_stats.values()
+    ]
+    category_items.sort(key=lambda item: item["revenue"], reverse=True)
+
+    category_revenue_sum = sum(item["revenue"] for item in category_items)
+    for item in category_items:
+        item["percent"] = (
+            round(item["revenue"] / category_revenue_sum * 100, 2)
+            if category_revenue_sum > 0
+            else 0
+        )
+
+    book_items = sorted(
+        book_stats.values(), key=lambda item: item["quantity"], reverse=True
     )
-
-    # Tính các chỉ số tổng quan cho toàn bộ kỳ báo cáo
-    grand_total_revenue = sum(item["total_revenue"] for item in stats_items)
-    grand_total_quantity = sum(item["total_quantity"] for item in stats_items)
-    total_invoices = invoice_doc_count + order_doc_count
-
-    # Tính tỷ lệ % đóng góp doanh thu của từng sách
-    for item in stats_items:
-        item["revenue_percent"] = (
-            round((item["total_revenue"] / grand_total_revenue) * 100, 2)
-            if grand_total_revenue > 0
+    total_quantity = sum(item["quantity"] for item in book_items)
+    for item in book_items:
+        item["percent"] = (
+            round(item["quantity"] / total_quantity * 100, 2)
+            if total_quantity > 0
             else 0
         )
 
     return {
-        "items": stats_items,
-        "grand_total_revenue": grand_total_revenue,
-        "grand_total_quantity": grand_total_quantity,
-        "total_invoices": total_invoices,
+        "category_items": category_items,
+        "total_revenue": total_revenue,
+        "book_items": book_items,
+        "total_quantity": total_quantity,
     }
 
 
