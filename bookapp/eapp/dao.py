@@ -1,6 +1,10 @@
 import hashlib
 from flask_login import current_user
-from eapp.models import TheLoai, Sach, NguoiDung, UserRoleEnum, KhachHang, DonDatHang, ChiTietDonHang, ThanhToan, KhachHang
+from eapp.models import (
+    TheLoai, TacGia, Sach, NguoiDung, UserRoleEnum,
+    KhachHang, QuanLy, DonDatHang, ChiTietDonHang, ThanhToan,
+    PhieuNhapSach, ChiTietPhieuNhapSach, QuyDinh
+)
 from eapp import app, db
 
 
@@ -22,6 +26,8 @@ def load_books(kw=None, cate_id=None, page=1):
     start = (page - 1) * page_size
     return query.slice(start, start + page_size).all()
 
+def get_book_by_id(book_id):
+    return Sach.query.get(book_id)
 
 def count_books(kw=None, cate_id=None):
     query = Sach.query
@@ -103,3 +109,148 @@ def add_order(cart, address, pay_method="Thanh toán khi nhận hàng"):
     )
     db.session.add(payment)
     db.session.commit()
+
+def load_authors():
+    return TacGia.query.order_by(TacGia.id).all()
+
+
+def load_all_books():
+    return Sach.query.order_by(Sach.book_name).all()
+
+
+def get_latest_rule():
+    rule = QuyDinh.query.order_by(QuyDinh.id.desc()).first()
+    if rule:
+        return rule
+    # Giá trị mặc định nếu bảng quy_dinh chưa có dữ liệu
+    return QuyDinh(quantity_entry_min=150, inventory_quantity_min=300, cancel_time=24)
+
+
+def _get_or_create_categories(raw_names):
+    result = []
+    for name in [n.strip() for n in (raw_names or '').split(',') if n.strip()]:
+        tl = TheLoai.query.filter(
+            db.func.lower(TheLoai.category_name) == name.lower()
+        ).first()
+        if not tl:
+            tl = TheLoai(category_name=name)
+            db.session.add(tl)
+            db.session.flush()
+        if tl not in result:
+            result.append(tl)
+    return result
+
+
+def _get_or_create_authors(raw_names):
+    result = []
+    for name in [n.strip() for n in (raw_names or '').split(',') if n.strip()]:
+        tg = TacGia.query.filter(
+            db.func.lower(TacGia.author_name) == name.lower()
+        ).first()
+        if not tg:
+            tg = TacGia(author_name=name)
+            db.session.add(tg)
+            db.session.flush()
+        if tg not in result:
+            result.append(tg)
+    return result
+
+
+def create_import_receipt(quan_ly_id, items):
+    """
+    items: list[dict] gồm book_id, book_name, categories, authors,
+           price_entry, selling_price, quantity, image
+    """
+    ql = QuanLy.query.get(quan_ly_id)
+    if not ql:
+        raise ValueError("Chỉ tài khoản Quản lý hợp lệ mới được lập phiếu nhập sách!")
+
+    if not items:
+        raise ValueError("Vui lòng thêm ít nhất 1 đầu sách vào phiếu nhập!")
+
+    rule = get_latest_rule()
+    qty_min = rule.quantity_entry_min
+    inv_min = rule.inventory_quantity_min
+
+    try:
+        phieu = PhieuNhapSach(quan_ly_id=ql.id)
+        db.session.add(phieu)
+        db.session.flush()
+
+        for idx, item in enumerate(items, start=1):
+            book_id = item.get('book_id')
+            book_name = (item.get('book_name') or '').strip()
+            qty = int(item.get('quantity') or 0)
+            price_entry = float(item.get('price_entry') or 0)
+            selling_price = float(item.get('selling_price') or 0)
+            raw_cates = item.get('categories', '')
+            raw_authors = item.get('authors', '')
+            image = (item.get('image') or '').strip() or None
+
+            if not book_name:
+                raise ValueError(f"Dòng {idx}: Vui lòng nhập tên sách!")
+            if qty < qty_min or qty > inv_min:
+                raise ValueError(
+                    f"Dòng {idx} ({book_name}): Số lượng nhập ({qty}) phải nằm trong khoảng từ {qty_min} đến {inv_min} theo quy định!"
+                )
+            if price_entry <= 0:
+                raise ValueError(f"Dòng {idx} ({book_name}): Giá nhập phải lớn hơn 0!")
+
+            # Tìm sách cũ theo ID hoặc trùng tên (không phân biệt hoa/thường)
+            sach = Sach.query.get(int(book_id)) if book_id else None
+            if not sach:
+                sach = Sach.query.filter(
+                    db.func.lower(Sach.book_name) == book_name.lower()
+                ).first()
+
+            categories = _get_or_create_categories(raw_cates)
+            authors = _get_or_create_authors(raw_authors)
+
+            if sach:
+                if sach.quantity >= inv_min:
+                    raise ValueError(
+                        f"Dòng {idx} ({sach.book_name}): Tồn kho hiện tại là {sach.quantity} "
+                        f"(>= {inv_min}), không được phép nhập thêm theo quy định!"
+                    )
+                sach.quantity += qty
+                if selling_price > 0:
+                    sach.price = selling_price
+                if image:
+                    sach.image = image
+                for tl in categories:
+                    if tl not in sach.the_loais:
+                        sach.the_loais.append(tl)
+                for tg in authors:
+                    if tg not in sach.tac_gias:
+                        sach.tac_gias.append(tg)
+            else:
+                if not categories:
+                    raise ValueError(f"Dòng {idx} ({book_name}): Sách mới cần có ít nhất 1 thể loại!")
+                if not authors:
+                    raise ValueError(f"Dòng {idx} ({book_name}): Sách mới cần có ít nhất 1 tác giả!")
+
+                sach = Sach(
+                    book_name=book_name,
+                    price=selling_price if selling_price > 0 else price_entry,
+                    quantity=qty,
+                    image=image,
+                    the_loais=categories,
+                    tac_gias=authors
+                )
+                db.session.add(sach)
+                db.session.flush()
+
+            detail = ChiTietPhieuNhapSach(
+                price_entry=price_entry,
+                quantity=qty,
+                total_amount_entry=price_entry * qty,
+                phieu_nhap_id=phieu.id,
+                sach_id=sach.id
+            )
+            db.session.add(detail)
+
+        db.session.commit()
+        return phieu
+    except Exception:
+        db.session.rollback()
+        raise
