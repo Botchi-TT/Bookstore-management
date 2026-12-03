@@ -26,12 +26,15 @@ sach_the_loai = db.Table('sach_the_loai', Column('sach_id', Integer, ForeignKey(
 tac_gia_sach = db.Table('tac_gia_sach', Column('tac_gia_id', Integer, ForeignKey('tac_gia.id'), primary_key=True), Column('sach_id', Integer, ForeignKey('sach.id'), primary_key=True))
 
 class NguoiDung(BaseModel, UserMixin):
+
     name = Column(String(50), nullable=False)
     user_name = Column(String(50), nullable=False)
     password = Column(String(50), nullable=False)
     email = Column(String(50), nullable=False)
     user_role = Column(Enum(UserRoleEnum), default=UserRoleEnum.KHACH_HANG)
-
+    def __str__(self):
+            return self.name
+    
 class KhachHang(NguoiDung):
     __tablename__ = "khach_hang"
     id = Column(Integer, ForeignKey(NguoiDung.id), primary_key=True)
@@ -116,6 +119,7 @@ class HoaDon(BaseModel):
 
     create_date = Column(Date, default=datetime.now)
     total_amount = Column(Float, default=0)
+    customer_name = Column(String(50), nullable=True)
     nhan_vien_id = Column(Integer, ForeignKey(NhanVien.id), nullable=False)
 
     chi_tiet_hoa_dons = relationship("ChiTietHoaDon", backref='hoa_don', lazy=True)
