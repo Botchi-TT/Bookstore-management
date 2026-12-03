@@ -120,6 +120,7 @@ class HoaDon(BaseModel):
     create_date = Column(Date, default=datetime.now)
     total_amount = Column(Float, default=0)
     customer_name = Column(String(50), nullable=True)
+
     nhan_vien_id = Column(Integer, ForeignKey(NhanVien.id), nullable=False)
 
     chi_tiet_hoa_dons = relationship("ChiTietHoaDon", backref='hoa_don', lazy=True)
